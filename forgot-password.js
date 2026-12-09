@@ -56,7 +56,7 @@ forgotForm.addEventListener("submit", async (event) => {
 
   try {
     const actionCodeSettings = {
-      url: "https://domain-rukun-kamu/reset-password.html",
+      url: "https://fajarleo.github.io/rukun-jimpitan/reset-password.html",
       handleCodeInApp: false
     };
 
