@@ -60,11 +60,7 @@ forgotForm.addEventListener("submit", async (event) => {
       handleCodeInApp: false
     };
 
-    await sendPasswordResetEmail(
-      auth,
-      email,
-      actionCodeSettings
-    );
+   await sendPasswordResetEmail(auth, email);
 
     showMessage(
       "Permintaan reset password berhasil diproses. Jika email terdaftar, link reset akan dikirim ke email tersebut. Periksa Inbox atau folder Spam.",
