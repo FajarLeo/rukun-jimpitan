@@ -140,14 +140,34 @@ const staffAuth = getAuth(staffApp);
   }
 
 
+
 async function loadFirebaseData() {
   try {
-    const [housesSnap, residentsSnap, usersSnap] =
-      await Promise.all([
-        get(ref(database, "houses")),
-        get(ref(database, "residents")),
-        get(ref(database, "users"))
-      ]);
+    const currentUser = auth.currentUser;
+
+    if (!currentUser) {
+      throw new Error("Pengguna belum login.");
+    }
+
+    // Ambil profil pengguna yang sedang login.
+    const profileSnap = await get(
+      ref(database, `users/${currentUser.uid}`)
+    );
+
+    if (!profileSnap.exists()) {
+      throw new Error("Profil pengguna tidak ditemukan.");
+    }
+
+    const profile = profileSnap.val();
+
+    if (profile.active !== true) {
+      throw new Error("Akun belum aktif.");
+    }
+
+    const role = profile.role;
+
+    // Semua role aktif boleh membaca data rumah.
+    const housesSnap = await get(ref(database, "houses"));
 
     state.db.houses = housesSnap.exists()
       ? Object.entries(housesSnap.val()).map(([id, data]) => ({
@@ -156,25 +176,45 @@ async function loadFirebaseData() {
         }))
       : [];
 
-    state.db.residents = residentsSnap.exists()
-      ? Object.entries(residentsSnap.val()).map(([id, data]) => ({
-          ...data,
-          id
-        }))
-      : [];
+    // Default untuk role non-admin.
+    state.db.residents = [];
+    state.db.officers = [];
 
-    const users = usersSnap.exists()
-      ? usersSnap.val()
-      : {};
+    // Hanya Admin yang membaca seluruh data warga dan akun.
+    if (role === "admin") {
+      const [residentsSnap, usersSnap] = await Promise.all([
+        get(ref(database, "residents")),
+        get(ref(database, "users"))
+      ]);
 
-    // Petugas berasal dari users, bukan node officers.
-    state.db.officers = Object.entries(users)
-      .filter(([uid, user]) => user?.role === "petugas")
-      .map(([uid, user]) => ({
-        ...user,
-        id: uid,
-        uid
-      }));
+      state.db.residents = residentsSnap.exists()
+        ? Object.entries(residentsSnap.val()).map(([id, data]) => ({
+            ...data,
+            id
+          }))
+        : [];
+
+      const users = usersSnap.exists() ? usersSnap.val() : {};
+
+      state.db.officers = Object.entries(users)
+        .filter(([uid, user]) =>
+          user?.role === "petugas" && user?.active === true
+        )
+        .map(([uid, user]) => ({
+          ...user,
+          id: uid,
+          uid
+        }));
+    }
+
+    // Petugas hanya menggunakan profil akunnya sendiri.
+    if (role === "petugas") {
+      state.db.officers = [{
+        ...profile,
+        id: currentUser.uid,
+        uid: currentUser.uid
+      }];
+    }
 
     saveCollection("houses");
     saveCollection("residents");
@@ -185,6 +225,7 @@ async function loadFirebaseData() {
     throw error;
   }
 }
+
 
   // =========================================================
   // HELPER
