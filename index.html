@@ -1,0 +1,369 @@
+
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+  <title>RUKUN — Sistem Jimpitan Nosari</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+  <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+
+  <!-- ================= LOGIN PAGE ================= -->
+  <main id="loginPage" class="login-layout">
+
+    <!-- PANEL KIRI -->
+    <section class="login-brand">
+
+      <div class="brand-lockup">
+        <div class="brand-mark">R</div>
+
+        <div>
+          <div class="brand-name">RUKUN</div>
+          <div class="brand-caption">JIMPITAN DIGITAL</div>
+        </div>
+      </div>
+
+      <div class="brand-copy">
+        <span class="eyebrow">
+          TRANSPARAN · TERPERCAYA · GOTONG ROYONG
+        </span>
+
+        <h1>
+          Sedikit dari kita,<br>
+          <em>besar untuk bersama.</em>
+        </h1>
+
+        <p>
+          Kelola jimpitan, pantau kunjungan, dan jaga
+          transparansi kas jimpitan dalam satu tempat.
+        </p>
+      </div>
+
+      <div class="brand-bottom">
+        Membangun NOSARI dengan semangat kebersamaan.
+      </div>
+
+    </section>
+
+
+    <!-- PANEL KANAN -->
+    <section class="login-side">
+
+      <!-- ================= LOGIN PANEL ================= -->
+      <div id="loginPanel" class="auth-panel">
+
+        <form id="loginForm" class="login-card">
+
+          <div class="mobile-brand">
+            <div class="brand-mark">R</div>
+            <strong>RUKUN</strong>
+          </div>
+
+          <span class="eyebrow">SELAMAT DATANG</span>
+
+          <h2>Masuk ke akun Anda</h2>
+
+          <p class="auth-description">
+            Silakan masuk untuk melanjutkan ke sistem RUKUN.
+          </p>
+
+          <div class="form-field">
+            <label for="username">Email</label>
+
+            <input
+              type="email"
+              id="username"
+              placeholder="Masukkan email"
+              autocomplete="username"
+              required
+            >
+          </div>
+
+          <div class="form-field">
+            <label for="password">Password</label>
+
+            <div class="password-wrap">
+                <input
+                  id="password"
+                  name="password"
+                  type="password"
+                  class="field-control"
+                  placeholder="Masukkan password"
+                  autocomplete="current-password"
+                  required
+                >
+
+                <button
+                  type="button"
+                  id="togglePassword"
+                  class="password-toggle"
+                  aria-label="Tampilkan password"
+                  title="Tampilkan password"
+                >
+                  <svg
+                    class="eye-icon"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/>
+                    <circle cx="12" cy="12" r="3"/>
+                  </svg>
+                </button>
+              </div>
+
+              <div class="forgot-password-row">
+                <a href="forgot-password.html" id="forgotPasswordLink">
+                  Forgot Password?
+                </a>
+              </div>
+        
+          <div
+            id="loginError"
+            class="form-error"
+            aria-live="polite"
+          ></div>
+
+          <button
+            class="btn btn-primary btn-wide"
+            type="submit"
+          >
+            Masuk <span>→</span>
+          </button>
+
+          <div class="login-footer">
+            © 2026 RUKUN · Jimpitan Nosari 4.0
+          </div>
+
+        </form>
+
+        <div class="register-link">
+          <span>Belum mempunyai akun?</span>
+
+          <button type="button" id="toRegister">
+            Daftar sekarang
+          </button>
+        </div>
+
+      </div>
+
+
+      <!-- ================= REGISTER PANEL ================= -->
+      <div id="registerPanel" class="auth-panel hidden">
+
+        <form id="registerForm" class="login-card">
+
+          <div class="mobile-brand">
+            <div class="brand-mark">R</div>
+            <strong>RUKUN</strong>
+          </div>
+
+          <span class="eyebrow">PENDAFTARAN WARGA</span>
+
+          <h2>Daftar Akun RUKUN</h2>
+
+          <p class="auth-description">
+            Buat akun untuk mengakses informasi jimpitan Nosari.
+          </p>
+
+          <div class="form-field">
+            <label for="registerName">Nama Lengkap</label>
+
+            <input
+              type="text"
+              id="registerName"
+              placeholder="Masukkan nama lengkap"
+              maxlength="100"
+              autocomplete="name"
+              required
+            >
+          </div>
+
+          <div class="form-field">
+            <label for="registerEmail">Email</label>
+
+            <input
+              type="email"
+              id="registerEmail"
+              placeholder="Masukkan email aktif"
+              autocomplete="email"
+              required
+            >
+          </div>
+
+          <div class="form-field">
+            <label for="registerPassword">Password</label>
+
+            <input
+              type="password"
+              id="registerPassword"
+              placeholder="Minimal 8 karakter"
+              minlength="8"
+              autocomplete="new-password"
+              required
+            >
+          </div>
+
+          <div class="form-field">
+            <label for="confirmPassword">
+              Konfirmasi Password
+            </label>
+
+            <input
+              type="password"
+              id="confirmPassword"
+              placeholder="Ulangi password"
+              minlength="8"
+              autocomplete="new-password"
+              required
+            >
+          </div>
+
+          <div
+            id="registerError"
+            class="form-error"
+            aria-live="polite"
+          ></div>
+
+          <div class="register-notice">
+            <strong>Informasi Pendaftaran</strong>
+
+            <p>
+              Pendaftaran akan diperiksa oleh Admin.
+              Akun belum dapat digunakan sebelum mendapatkan
+              persetujuan dan penetapan rumah.
+            </p>
+          </div>
+
+          <button
+            type="submit"
+            class="btn btn-primary btn-wide"
+          >
+            Daftar Sekarang <span>→</span>
+          </button>
+
+          <div class="login-footer">
+            © 2026 RUKUN · Jimpitan Nosari 4.0
+          </div>
+
+        </form>
+
+        <div class="register-link">
+          <span>Sudah mempunyai akun?</span>
+
+          <button type="button" id="toLogin">
+            Kembali ke Login
+          </button>
+        </div>
+
+      </div>
+
+    </section>
+
+  </main>
+
+
+  <!-- ================= APPLICATION ================= -->
+  <div id="app" class="app-shell hidden">
+
+    <aside class="sidebar" id="sidebar">
+
+      <div class="sidebar-brand">
+        <div class="brand-mark small">R</div>
+
+        <div>
+          <strong>RUKUN</strong>
+          <small>JIMPITAN NOSARI</small>
+        </div>
+      </div>
+
+      <div class="role-chip" id="sidebarRole">
+        ADMINISTRATOR
+      </div>
+
+      <nav id="sideNav" class="side-nav"></nav>
+
+      <div class="sidebar-bottom">
+
+        <div class="mini-avatar" id="sideAvatar">A</div>
+
+        <div class="user-mini">
+          <strong id="sideName">Admin</strong>
+          <small id="sideRoleName">Administrator</small>
+        </div>
+
+        <button
+          id="logoutBtn"
+          class="logout-icon"
+          title="Keluar"
+        >
+          ↪
+        </button>
+
+      </div>
+
+    </aside>
+
+
+    <div class="main-area">
+
+      <header class="topbar">
+
+        <button
+          id="menuToggle"
+          class="menu-toggle"
+          aria-label="Buka menu"
+        >
+          ☰
+        </button>
+
+        <div>
+          <div class="topbar-title" id="pageTitle">
+            Dashboard
+          </div>
+
+          <div class="topbar-date" id="todayLabel"></div>
+        </div>
+
+        <div class="topbar-right">
+          <span class="online-dot"></span>
+
+          <span class="topbar-user" id="topUser">
+            Admin
+          </span>
+
+          <div class="mini-avatar">R</div>
+        </div>
+
+      </header>
+
+      <main class="content" id="pageContent"></main>
+
+      <footer class="app-footer">
+        RUKUN · Transparan, Terpercaya, Gotong Royong
+      </footer>
+
+    </div>
+
+  </div>
+
+  <div id="toastContainer" class="toast-container"></div>
+
+  <!-- ================= SCRIPTS ================= -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <script type="module" src="app.js"></script>
+
+</body>
+</html>
