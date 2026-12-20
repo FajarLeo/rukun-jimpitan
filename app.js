@@ -5276,31 +5276,24 @@ function bindShellControls() {
     // =====================================
     // MOBILE SIDEBAR RUKUN
     // =====================================
-
     const mobileMenuToggle = $("mobileMenuToggle");
     const sidebarBackdrop = $("sidebarBackdrop");
     const sideNav = $("sideNav");
 
     if (mobileMenuToggle && sidebarBackdrop && app) {
 
-      // BUKA SIDEBAR MOBILE
       mobileMenuToggle.onclick = function (event) {
         event.preventDefault();
         event.stopPropagation();
 
+        app.classList.remove("sidebar-collapsed");
         app.classList.add("mobile-sidebar-open");
-
-        console.log("Sidebar mobile dibuka");
       };
 
-      // TUTUP SIDEBAR MELALUI BACKDROP
-      sidebarBackdrop.onclick = function (event) {
-        event.preventDefault();
-
+      sidebarBackdrop.onclick = function () {
         app.classList.remove("mobile-sidebar-open");
       };
 
-      // TUTUP SIDEBAR SETELAH MEMILIH MENU
       if (sideNav) {
         sideNav.onclick = function (event) {
           if (event.target.closest(".nav-item")) {
