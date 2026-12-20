@@ -91,44 +91,44 @@
             <label for="password">Password</label>
 
             <div class="password-wrap">
-                <input
-                  id="password"
-                  name="password"
-                  type="password"
-                  class="field-control"
-                  placeholder="Masukkan password"
-                  autocomplete="current-password"
-                  required
-                >
+              <input
+                id="password"
+                name="password"
+                type="password"
+                class="field-control"
+                placeholder="Masukkan password"
+                autocomplete="current-password"
+                required
+              >
 
-                <button
-                  type="button"
-                  id="togglePassword"
-                  class="password-toggle"
-                  aria-label="Tampilkan password"
-                  title="Tampilkan password"
+              <button
+                type="button"
+                id="togglePassword"
+                class="password-toggle"
+                aria-label="Tampilkan password"
+                title="Tampilkan password"
+              >
+                <svg
+                  class="eye-icon"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
                 >
-                  <svg
-                    class="eye-icon"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="1.8"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                  >
-                    <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/>
-                    <circle cx="12" cy="12" r="3"/>
-                  </svg>
-                </button>
-              </div>
+                  <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/>
+                  <circle cx="12" cy="12" r="3"/>
+                </svg>
+              </button>
+            </div>
+          </div>
 
-              <div class="forgot-password-row">
-                <a href="forgot-password.html" id="forgotPasswordLink">
-                  Forgot Password?
-                </a>
-              </div>
-        
+          <div class="forgot-password-row">
+            <a href="./forgot-password.html" id="forgotPasswordLink">
+              Forgot Password?
+            </a>
+          </div>
           <div
             id="loginError"
             class="form-error"
@@ -363,6 +363,7 @@
   <!-- ================= SCRIPTS ================= -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
   <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
   <script type="module" src="app.js"></script>
 
 </body>
