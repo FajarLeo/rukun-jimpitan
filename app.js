@@ -5288,8 +5288,12 @@ function bindShellControls() {
         event.preventDefault();
         event.stopPropagation();
 
-        app.classList.add("mobile-sidebar-open");
+        // Hilangkan mode sidebar collapsed desktop
+        app.classList.remove("sidebar-collapsed");
 
+        // Buka sidebar mobile
+        app.classList.add("mobile-sidebar-open");
+        
         console.log("Sidebar mobile dibuka");
       };
 
