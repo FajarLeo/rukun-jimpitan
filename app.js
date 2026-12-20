@@ -1988,10 +1988,10 @@ function renderAdmin(page) {
 
             <div class="toolbar">
               <button class="btn btn-primary" id="startScan">
-                Mulai Scan
+                Start Scan
               </button>
-              <button class="btn btn-secondary" id="stopScan" disabled>
-                Hentikan Kamera
+              <button class="btn btn-primary" id="stopScan" disabled>
+                Stop Scan
               </button>
             </div>
           </section>
@@ -2013,9 +2013,6 @@ function renderAdmin(page) {
             </div>
 
             <div class="form-group">
-              <label for="jimpitanAmount">
-                Nominal Uang Jimpitan (Rp)
-              </label>
               <input
                 type="number"
                 id="jimpitanAmount"
@@ -2031,7 +2028,6 @@ function renderAdmin(page) {
             </div>
 
             <div class="form-group">
-              <label for="jimpitanNote">Keterangan</label>
               <textarea
                 id="jimpitanNote"
                 class="field-control"
@@ -2040,7 +2036,7 @@ function renderAdmin(page) {
                 placeholder="Contoh: Jimpitan diterima dari warga."
               ></textarea>
               <small class="field-hint">
-                Keterangan tambahan kunjungan (opsional).
+                Keterangan.
               </small>
             </div>
 
@@ -2055,7 +2051,7 @@ function renderAdmin(page) {
 
               <button
                 type="button"
-                class="btn btn-secondary"
+                class="btn btn-primary btn-secondary"
                 id="cancelJimpitan"
               >
                 Batal
@@ -2171,7 +2167,7 @@ function renderAdmin(page) {
           <button class="btn btn-primary" data-page="Scan QR">
             Buka Scan QR
           </button>
-          <button class="btn btn-secondary" data-page="Setoran">
+          <button class="btn btn-primary" data-page="Setoran">
             Kelola Setoran
           </button>
         </div>
@@ -2610,7 +2606,6 @@ if (page === "Keuangan") {
     );
   }
 
-
 let qrScanner = null;
 let scanProcessing = false;
 let pendingJimpitan = null;
@@ -2971,7 +2966,6 @@ async function saveJimpitan() {
     saveButton.textContent = "Simpan Setoran";
   }
 }
-
 
 async function syncHousesToFirebase() {
   if (state.user?.role !== "admin") return;
