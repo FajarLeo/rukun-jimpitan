@@ -16,6 +16,7 @@ import {
   ref,
   get,
   set,
+  push,
   update,
   remove
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-database.js";
@@ -61,6 +62,7 @@ const staffAuth = getAuth(staffApp);
       ["Data Warga", "♙"],
       ["Data Rumah", "⌂"],
       ["Akun Petugas", "♧"],
+      ["Manajemen Pengurus", "♔"],
       ["QR Rumah", "▦"],
       ["Monitoring Kunjungan", "◷"],
       ["Rekap Jimpitan", "≡"],
@@ -139,36 +141,23 @@ const staffAuth = getAuth(staffApp);
     COLLECTIONS.forEach(saveCollection);
   }
 
-
-
 async function loadFirebaseData() {
   try {
-    const currentUser = auth.currentUser;
+    const [
+      housesSnap,
+      residentsSnap,
+      usersSnap,
+      visitsSnap,
+      paymentsSnap
+    ] = await Promise.all([
+      get(ref(database, "houses")),
+      get(ref(database, "residents")),
+      get(ref(database, "users")),
+      get(ref(database, "visits")),
+      get(ref(database, "payments"))
+    ]);
 
-    if (!currentUser) {
-      throw new Error("Pengguna belum login.");
-    }
-
-    // Ambil profil pengguna yang sedang login.
-    const profileSnap = await get(
-      ref(database, `users/${currentUser.uid}`)
-    );
-
-    if (!profileSnap.exists()) {
-      throw new Error("Profil pengguna tidak ditemukan.");
-    }
-
-    const profile = profileSnap.val();
-
-    if (profile.active !== true) {
-      throw new Error("Akun belum aktif.");
-    }
-
-    const role = profile.role;
-
-    // Semua role aktif boleh membaca data rumah.
-    const housesSnap = await get(ref(database, "houses"));
-
+    // DATA RUMAH
     state.db.houses = housesSnap.exists()
       ? Object.entries(housesSnap.val()).map(([id, data]) => ({
           ...data,
@@ -176,56 +165,78 @@ async function loadFirebaseData() {
         }))
       : [];
 
-    // Default untuk role non-admin.
-    state.db.residents = [];
-    state.db.officers = [];
+    // DATA WARGA
+    state.db.residents = residentsSnap.exists()
+      ? Object.entries(residentsSnap.val()).map(([id, data]) => ({
+          ...data,
+          id
+        }))
+      : [];
 
-    // Hanya Admin yang membaca seluruh data warga dan akun.
-    if (role === "admin") {
-      const [residentsSnap, usersSnap] = await Promise.all([
-        get(ref(database, "residents")),
-        get(ref(database, "users"))
-      ]);
+    // DATA USERS
+    const users = usersSnap.exists()
+      ? usersSnap.val()
+      : {};
 
-      state.db.residents = residentsSnap.exists()
-        ? Object.entries(residentsSnap.val()).map(([id, data]) => ({
-            ...data,
-            id
-          }))
-        : [];
+    state.db.officers = Object.entries(users)
+      .filter(([uid, user]) => user?.role === "petugas")
+      .map(([uid, user]) => ({
+        ...user,
+        id: uid,
+        uid
+      }));
 
-      const users = usersSnap.exists() ? usersSnap.val() : {};
+    state.db.pengurus = Object.entries(users)
+      .filter(([uid, user]) => user?.role === "pengurus")
+      .map(([uid, user]) => ({
+        ...user,
+        id: uid,
+        uid
+      }));
 
-      state.db.officers = Object.entries(users)
-        .filter(([uid, user]) =>
-          user?.role === "petugas" && user?.active === true
-        )
-        .map(([uid, user]) => ({
-          ...user,
-          id: uid,
-          uid
-        }));
-    }
+    // DATA KUNJUNGAN
+    const visitsData = visitsSnap.exists()
+      ? visitsSnap.val()
+      : {};
 
-    // Petugas hanya menggunakan profil akunnya sendiri.
-    if (role === "petugas") {
-      state.db.officers = [{
-        ...profile,
-        id: currentUser.uid,
-        uid: currentUser.uid
-      }];
-    }
+    state.db.visits = [];
 
+    Object.entries(visitsData).forEach(([date, houses]) => {
+      Object.entries(houses || {}).forEach(([houseId, data]) => {
+        state.db.visits.push({
+          ...data,
+          id: `${date}_${houseId}`,
+          visitDate: date,
+          houseId
+        });
+      });
+    });
+
+    // DATA PEMBAYARAN
+    state.db.payments = paymentsSnap.exists()
+      ? Object.entries(paymentsSnap.val()).map(([id, data]) => ({
+          ...data,
+          id
+        }))
+      : [];
+
+    // SIMPAN DATA
     saveCollection("houses");
     saveCollection("residents");
     saveCollection("officers");
+    saveCollection("pengurus");
+    saveCollection("visits");
+    saveCollection("payments");
+
+    console.log("Data Firebase berhasil dimuat");
+    console.log("Total kunjungan:", state.db.visits.length);
+    console.log("Total pembayaran:", state.db.payments.length);
 
   } catch (error) {
     console.error("Gagal mengambil data Firebase:", error);
     throw error;
   }
 }
-
 
   // =========================================================
   // HELPER
@@ -650,6 +661,22 @@ async function loadFirebaseData() {
       `
     );
   }
+  
+      function exportResidents() {
+      const data = state.db.residents.map((resident, index) => ({
+        "No": index + 1,
+        "ID Warga": resident.id || "",
+        "Nama Warga": resident.name || "",
+        "No. Telepon": resident.phone || "",
+        "Rumah": getHouse(resident.houseId)?.code || "Belum terhubung"
+      }));
+
+      exportToExcel(
+        data,
+        "Data_Warga_RUKUN",
+        "Data Warga"
+      );
+    }
 
   // =========================================================
   // ADMIN: DATA RUMAH
@@ -803,6 +830,119 @@ function renderOfficers() {
   );
 }
 
+// =========================================================
+// ADMIN: MANAJEMEN PENGURUS
+// =========================================================
+  function renderPengurusManagement() {
+    const pengurus = state.db.pengurus || [];
+
+    return shell(
+      "Manajemen Pengurus",
+      "Kelola akun Pengurus Jimpitan Nosari.",
+      `
+        <div class="toolbar">
+          <button class="btn btn-primary" data-modal="pengurus">
+            ＋ Tambah Pengurus
+          </button>
+        </div>
+
+        <div class="panel pengurus-panel">
+          <div class="section-head">
+            <h3>Daftar Pengurus</h3>
+
+            <span class="pengurus-count">
+              ${pengurus.length} Pengurus
+            </span>
+          </div>
+
+          ${
+            pengurus.length
+              ? `
+                <div class="pengurus-table-wrap">
+                  <table class="pengurus-table">
+                    <thead>
+                      <tr>
+                        <th>No.</th>
+                        <th>Nama Pengurus</th>
+                        <th>Email</th>
+                        <th>Nomor Telepon</th>
+                        <th>Status</th>
+                        <th>Aksi</th>
+                      </tr>
+                    </thead>
+
+                    <tbody>
+                      ${pengurus.map((item, index) => `
+                        <tr>
+                          <td class="pengurus-number">
+                            ${index + 1}
+                          </td>
+
+                          <td>
+                            <span class="pengurus-name">
+                              ${esc(item.name || "-")}
+                            </span>
+                          </td>
+
+                          <td class="pengurus-email">
+                            ${esc(item.email || "-")}
+                          </td>
+
+                          <td>
+                            ${esc(item.phone || "-")}
+                          </td>
+
+                          <td>
+                            <span class="pengurus-status ${
+                              item.active === true
+                                ? "is-active"
+                                : "is-inactive"
+                            }">
+                              ${
+                                item.active === true
+                                  ? "Aktif"
+                                  : "Nonaktif"
+                              }
+                            </span>
+                          </td>
+
+                          <td>
+                            <div class="pengurus-action">
+                              <button
+                                type="button"
+                                class="btn-edit-pengurus"
+                                data-edit-pengurus="${esc(item.id)}"
+                              >
+                                ✎ Edit
+                              </button>
+
+                              <button
+                                type="button"
+                                class="btn-delete-pengurus"
+                                data-delete-pengurus="${esc(item.id)}"
+                              >
+                                🗑 Hapus
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      `).join("")}
+                    </tbody>
+                  </table>
+                </div>
+              `
+              : `
+                <div class="pengurus-empty">
+                  <div class="pengurus-empty-icon">♙</div>
+                  <h4>Belum ada Pengurus</h4>
+                  <p>Silakan tambahkan akun Pengurus terlebih dahulu.</p>
+                </div>
+              `
+          }
+        </div>
+      `
+    );
+  }
 
   // =========================================================
   // ADMIN: QR RUMAH
@@ -1388,37 +1528,100 @@ async function rejectAccount(uid) {
     alert("Gagal menolak akun. Periksa hak akses Firebase.");
   }
 }
+  
+function renderAdmin(page) {
+  let html;
 
-  function renderAdmin(page) {
-    switch (page) {
-      case "Permintaan Akun":
-      return renderAccountRequests();
-      case "Data Warga":
-        return renderResidents();
+  switch (page) {
+    case "Permintaan Akun":
+      html = renderAccountRequests();
+      break;
 
-      case "Data Rumah":
-        return renderHouses();
+    case "Data Warga":
+      html = renderResidents();
+      break;
 
-      case "Akun Petugas":
-        return renderOfficers();
+    case "Data Rumah":
+      html = renderHouses();
+      break;
 
-      case "QR Rumah":
-        return renderQR();
+    case "Akun Petugas":
+      html = renderOfficers();
+      break;
 
-      case "Monitoring Kunjungan":
-        return renderMonitoring();
+    case "Manajemen Pengurus":
+      html = renderPengurusManagement();
+      break;
 
-      case "Rekap Jimpitan":
-        return renderRekap();
+    case "QR Rumah":
+      html = renderQR();
+      break;
 
-      case "Riwayat Verifikasi":
-        return renderVerificationHistory();
+    case "Monitoring Kunjungan":
+      html = renderMonitoring();
+      break;
 
-      default:
-        return renderAdminDashboard();
-    }
+    case "Rekap Jimpitan":
+      html = renderRekap();
+      break;
+
+    case "Riwayat Verifikasi":
+      html = renderVerificationHistory();
+      break;
+
+    default:
+      html = renderAdminDashboard();
+      break;
   }
 
+  return html;
+}
+
+    function withExportButton(html, page) {
+  const excludedPages = [
+    "Dashboard",
+    "QR Rumah",
+    "Permintaan Akun"
+  ];
+
+  if (excludedPages.includes(page)) {
+    return html;
+  }
+
+  const exportButton = `
+    <button
+      type="button"
+      class="btn-export-icon"
+      data-export-page="${page}"
+      title="Ekspor ke Excel"
+      aria-label="Ekspor ke Excel"
+    >
+      <svg
+        viewBox="0 0 24 24"
+        width="21"
+        height="21"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.8"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      >
+        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+        <path d="M14 2v6h6"/>
+        <path d="M8 13l4 5m0-5l-4 5"/>
+        <path d="M14 13h3m-3 5h3"/>
+      </svg>
+    </button>
+  `;
+
+  return html.replace(
+    /(<div class="date-pill">[\s\S]*?<\/div>)/,
+    `<div class="welcome-actions">
+      ${exportButton}
+      $1
+    </div>`
+  );
+}
   // =========================================================
   // ROLE PENGURUS JIMPITAN
   // =========================================================
@@ -1490,7 +1693,7 @@ async function rejectAccount(uid) {
 
     return shell(
     `Selamat datang, ${state.user?.name || "pengurus"}!`,
-      "Kelola setoran dan pantau transparansi keuangan kampung.",
+      "Kelola setoran dan pantau transparansi keuangan jimpitan.",
       `
         <div class="stats-grid">
           ${stat("Pemasukan Terverifikasi", rupiah(income), "↗")}
@@ -1537,7 +1740,7 @@ async function rejectAccount(uid) {
 
     return shell(
       "Pengeluaran",
-      "Catat dan pantau penggunaan kas kampung.",
+      "Catat dan pantau penggunaan kas jimpitan.",
       `
         <div class="toolbar">
           <button class="btn btn-primary" data-modal="expense">
@@ -1564,7 +1767,7 @@ async function rejectAccount(uid) {
 
     return shell(
       "Laporan Keuangan",
-      "Ringkasan pemasukan, pengeluaran, dan saldo kas.",
+      "Ringkasan pemasukan, pengeluaran, dan saldo kas jimpitan.",
       `
         <div class="stats-grid">
           ${stat("Pemasukan", rupiah(income), "↗")}
@@ -1578,8 +1781,7 @@ async function rejectAccount(uid) {
   // =========================================================
   // ROLE PETUGAS JIMPITAN
   // =========================================================
-
-  function renderPetugas(page) {
+  function renderPetugas(page) { 
     if (page === "Scan QR") {
       return shell(
         "Scan QR Rumah",
@@ -1601,7 +1803,9 @@ async function rejectAccount(uid) {
               Pastikan rumah berada di wilayah tugas kamu.
             </p>
 
-            <div id="qr-reader" style="width:100%;max-width:520px;margin:20px auto"></div>
+            <div id="qr-reader"
+              style="width:100%;max-width:520px;margin:20px auto">
+            </div>
 
             <div id="scanMessage" class="info-banner">
               Tekan tombol Mulai Scan untuk mengaktifkan kamera.
@@ -1616,6 +1820,73 @@ async function rejectAccount(uid) {
               </button>
             </div>
           </section>
+
+          <!-- FORM PENCATATAN JIMPITAN -->
+          <section class="panel" id="jimpitanForm" hidden>
+            <div class="section-head">
+              <h3>Pencatatan Nominal Jimpitan</h3>
+              ${statusPill("QR Berhasil Dipindai", "success")}
+            </div>
+
+            <p class="panel-sub">
+              Masukkan nominal uang yang diterima dari rumah ini.
+            </p>
+
+            <div class="info-banner success" style="margin-bottom:18px">
+              <strong>Identitas Rumah</strong>
+              <div id="jimpitanHouseInfo">-</div>
+            </div>
+
+            <div class="form-group">
+              <label for="jimpitanAmount">
+                Nominal Uang Jimpitan (Rp)
+              </label>
+              <input
+                type="number"
+                id="jimpitanAmount"
+                class="field-control"
+                placeholder="Contoh: 2000"
+                min="1"
+                step="1"
+                required
+              >
+              <small class="field-hint">
+                Masukkan nominal uang yang diterima dari warga.
+              </small>
+            </div>
+
+            <div class="form-group">
+              <label for="jimpitanNote">Keterangan</label>
+              <textarea
+                id="jimpitanNote"
+                class="field-control"
+                rows="3"
+                maxlength="500"
+                placeholder="Contoh: Jimpitan diterima dari warga."
+              ></textarea>
+              <small class="field-hint">
+                Keterangan tambahan kunjungan (opsional).
+              </small>
+            </div>
+
+            <div class="toolbar" style="margin-top:20px">
+              <button
+                type="button"
+                class="btn btn-primary"
+                id="saveJimpitan"
+              >
+                Simpan Setoran
+              </button>
+
+              <button
+                type="button"
+                class="btn btn-secondary"
+                id="cancelJimpitan"
+              >
+                Batal
+              </button>
+            </div>
+          </section>
         `
       );
     }
@@ -1627,16 +1898,35 @@ async function rejectAccount(uid) {
           <td>${esc(getHouse(visit.houseId)?.code || "—")}</td>
           <td>${esc(rupiah(visit.amount))}</td>
           <td>${esc(visit.note || "—")}</td>
+          <td>
+            <div class="visit-action">
+              <button
+                type="button"
+                class="btn-edit-visit"
+                data-edit-visit="${esc(visit.id)}"
+              >
+                ✎ Edit
+              </button>
+
+              <button
+                type="button"
+                class="btn-delete-visit"
+                data-delete-visit="${esc(visit.id)}"
+              >
+                🗑 Hapus
+              </button>
+            </div>
+          </td>
         </tr>
       `).join("");
 
       return shell(
         page,
-        "Daftar kunjungan yang tercatat.",
+        "Kelola riwayat kunjungan dan pencatatan jimpitan.",
         `
           <div class="panel">
             ${table(
-              ["Tanggal", "Rumah", "Jumlah", "Keterangan"],
+              ["Tanggal", "Rumah", "Jumlah", "Keterangan", "Aksi"],
               rows
             )}
           </div>
@@ -1756,33 +2046,369 @@ async function rejectAccount(uid) {
         `
       );
     }
+    
+if (page === "Keuangan") {
+  const DAILY_JIMPITAN = 500;
 
-    if (page === "Keuangan") {
-      const income = state.db.deposits
-        .filter((item) => item.managerConfirmed)
-        .reduce((sum, item) => sum + Number(item.amount || 0), 0);
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = now.getMonth() + 1;
+  const monthKey = `${year}-${String(month).padStart(2, "0")}`;
 
-      const expense = state.db.expenses.reduce(
-        (sum, item) => sum + Number(item.amount || 0),
-        0
+  const totalDays = new Date(year, month, 0).getDate();
+  const obligation = totalDays * DAILY_JIMPITAN;
+
+  const myHouseId = state.user.houseId || "";
+
+  // PEMBAYARAN RUMAH BULAN INI
+  const myPayments = state.db.payments
+    .filter(payment => {
+      const paymentDate = String(payment.paymentDate || "");
+
+      return (
+        myHouseId &&
+        payment.houseId === myHouseId &&
+        paymentDate.startsWith(monthKey)
       );
+    })
+    .sort((a, b) =>
+      String(b.paymentDate || "").localeCompare(
+        String(a.paymentDate || "")
+      )
+    );
 
-      return shell(
-        "Informasi Keuangan",
-        "Ringkasan keuangan kampung yang dapat dilihat warga.",
-        `
-          <div class="stats-grid">
-            ${stat("Total Pemasukan", rupiah(income), "↗")}
-            ${stat("Total Pengeluaran", rupiah(expense), "↘")}
-            ${stat("Saldo Kas", rupiah(income - expense), "◈")}
+  const totalPaid = myPayments.reduce(
+    (sum, payment) => sum + Number(payment.amount || 0),
+    0
+  );
+
+  const difference = totalPaid - obligation;
+
+  const status =
+    difference < 0 ? "Kurang Bayar" :
+    difference > 0 ? "Lebih Bayar" :
+    "Lunas";
+
+  const statusClass =
+    difference < 0 ? "warning" : "success";
+
+  const differenceLabel =
+    difference < 0 ? "Kurang Bayar" :
+    difference > 0 ? "Lebih Bayar" :
+    "Status Pembayaran";
+
+  // FORMAT TANGGAL
+  const formatPaymentDate = date => {
+    if (!date) return "-";
+
+    const parts = String(date).split("-");
+    if (parts.length !== 3) return date;
+
+    return new Date(
+      Number(parts[0]),
+      Number(parts[1]) - 1,
+      Number(parts[2])
+    ).toLocaleDateString("id-ID", {
+      day: "numeric",
+      month: "long",
+      year: "numeric"
+    });
+  };
+
+  // RIWAYAT PEMBAYARAN
+  const paymentRows = myPayments.length
+    ? myPayments.map((payment, index) => `
+        <tr>
+          <td>${index + 1}</td>
+          <td>${esc(formatPaymentDate(payment.paymentDate))}</td>
+          <td><strong>${rupiah(Number(payment.amount || 0))}</strong></td>
+          <td>${esc(payment.officerName || "-")}</td>
+          <td>${esc(payment.note || "-")}</td>
+        </tr>
+      `).join("")
+    : `
+        <tr>
+          <td colspan="5" class="empty-state">
+            Belum ada pembayaran jimpitan bulan ini.
+          </td>
+        </tr>
+      `;
+
+  // KEUANGAN KAMPUNG
+  const income = state.db.deposits
+    .filter(item => item.managerConfirmed)
+    .reduce(
+      (sum, item) => sum + Number(item.amount || 0),
+      0
+    );
+
+  const expense = state.db.expenses.reduce(
+    (sum, item) => sum + Number(item.amount || 0),
+    0
+  );
+
+  // STATUS PEMBAYARAN
+  let paymentStatusHTML = "";
+
+  if (!myHouseId) {
+    paymentStatusHTML = `
+      <div class="alert alert-warning">
+        Akun kamu belum terhubung dengan data rumah.
+        Silakan hubungi Admin RUKUN.
+      </div>
+    `;
+  } else {
+    paymentStatusHTML = `
+      <section class="warga-payment-section">
+        <div class="warga-section-heading">
+          <div>
+            <h3>Status Pembayaran Jimpitan</h3>
+            <p>Ringkasan pembayaran rumah kamu bulan ini.</p>
           </div>
-        `
-      );
+
+                   <div class="warga-month-actions">
+            <button
+              type="button"
+              class="btn-export-icon"
+              data-open-info-tagihan
+              title="Informasi tagihan"
+              aria-label="Informasi tagihan"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                width="21"
+                height="21"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <circle cx="12" cy="12" r="9"/>
+                <path d="M12 11v5"/>
+                <path d="M12 8h.01"/>
+              </svg>
+            </button>
+
+            <span class="warga-month-label">
+              ${esc(now.toLocaleDateString("id-ID", {
+                month: "long",
+                year: "numeric"
+              }))}
+            </span>
+          </div>
+        </div> 
+        
+        <!-- KARTU PEMBAYARAN -->
+        <div class="warga-payment-grid">
+          <article class="warga-payment-card">
+            <div class="warga-payment-card-top">
+              <span>Kewajiban Bulan Ini</span>
+              <span class="warga-payment-icon">◈</span>
+            </div>
+
+            <div class="warga-payment-value">
+              ${rupiah(obligation)}
+            </div>
+          </article>
+
+          <article class="warga-payment-card">
+            <div class="warga-payment-card-top">
+              <span>Total Sudah Dibayar</span>
+              <span class="warga-payment-icon">↗</span>
+            </div>
+
+            <div class="warga-payment-value">
+              ${rupiah(totalPaid)}
+            </div>
+          </article>
+
+          <div class="warga-payment-card-wrapper">
+
+            <article class="warga-payment-card">
+              <div class="warga-payment-card-top">
+                <span>${differenceLabel}</span>
+              </div>
+
+              <div class="warga-payment-value">
+                ${rupiah(Math.abs(difference))}
+              </div>
+
+              <span class="warga-payment-status ${statusClass}">
+                ${status}
+              </span>
+            </article>
+          </div>
+
+        </div>
+
+        <!-- POP-UP INFORMASI TAGIHAN -->
+        <div
+          class="rukun-info-overlay"
+          id="infoTagihanPanel"
+          hidden
+        >
+          <div
+            class="rukun-info-card"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="infoTagihanTitle"
+          >
+
+            <div class="rukun-info-header">
+              <div>
+                <span class="rukun-info-heading-icon">ⓘ</span>
+                <h3 id="infoTagihanTitle">Informasi Tagihan</h3>
+              </div>
+
+              <button
+                type="button"
+                class="rukun-info-close"
+                data-close-info-tagihan
+                aria-label="Tutup"
+              >
+                &times;
+              </button>
+            </div>
+
+            <p class="rukun-info-description">
+              Rincian kewajiban dan pembayaran jimpitan bulan ini.
+            </p>
+
+            <div class="rukun-info-status">
+              <span>Status pembayaran</span>
+              <span class="status-pill ${statusClass}">
+                ${status}
+              </span>
+            </div>
+
+            <div class="rukun-info-list">
+
+              <div class="rukun-info-row">
+                <span>Tarif jimpitan</span>
+                <strong>${rupiah(DAILY_JIMPITAN)} / hari</strong>
+              </div>
+
+              <div class="rukun-info-row">
+                <span>Jumlah hari bulan ini</span>
+                <strong>${totalDays} hari</strong>
+              </div>
+
+              <div class="rukun-info-row">
+                <span>Kewajiban pembayaran</span>
+                <strong>${rupiah(obligation)}</strong>
+              </div>
+
+              <div class="rukun-info-row">
+                <span>Total pembayaran</span>
+                <strong>${rupiah(totalPaid)}</strong>
+              </div>
+
+              <div class="rukun-info-row">
+                <span>Jumlah transaksi</span>
+                <strong>${myPayments.length} transaksi</strong>
+              </div>
+
+              <div class="rukun-info-row">
+                <span>${differenceLabel}</span>
+                <strong>${rupiah(Math.abs(difference))}</strong>
+              </div>
+
+            </div>
+
+            <div class="rukun-info-footer">
+              <button
+                type="button"
+                class="btn btn-primary"
+                data-close-info-tagihan
+              >
+                Mengerti
+              </button>
+            </div>
+
+          </div>
+        </div>
+
+        <!-- RIWAYAT PEMBAYARAN -->
+        <div class="panel warga-payment-history">
+
+          <div class="section-head">
+            <h3>Riwayat Pembayaran Bulan Ini</h3>
+            ${statusPill(`${myPayments.length} transaksi`)}
+          </div>
+
+          <div class="table-responsive">
+            ${table(
+              ["No", "Tanggal", "Nominal", "Petugas", "Keterangan"],
+              paymentRows
+            )}
+          </div>
+
+          <div class="warga-payment-total">
+            <strong>Total Pembayaran</strong>
+            <strong>${rupiah(totalPaid)}</strong>
+          </div>
+
+        </div>
+
+      </section>
+    `;
+  }
+
+  return shell(
+    "Informasi Keuangan",
+    "Ringkasan kas dan pembayaran jimpitan rumah kamu.",
+    `
+      <div class="stats-grid">
+        ${stat("Total Pemasukan Kas Jimpitan", rupiah(income), "↗")}
+        ${stat("Total Pengeluaran", rupiah(expense), "↘")}
+        ${stat("Saldo Kas Jimpitan", rupiah(income - expense), "◈")}
+      </div>
+
+      ${paymentStatusHTML}
+    `
+  );
+}
+
+  document.addEventListener("click", event => {
+    const openButton = event.target.closest(
+      "[data-open-info-tagihan]"
+    );
+
+    const closeButton = event.target.closest(
+      "[data-close-info-tagihan]"
+    );
+
+    const overlay = document.getElementById("infoTagihanPanel");
+
+    if (openButton && overlay) {
+      overlay.hidden = false;
+      return;
     }
+
+    if (closeButton && overlay) {
+      overlay.hidden = true;
+      return;
+    }
+
+    if (overlay && event.target === overlay) {
+      overlay.hidden = true;
+    }
+  });
+
+  document.addEventListener("keydown", event => {
+    if (event.key === "Escape") {
+      const overlay = document.getElementById("infoTagihanPanel");
+
+      if (overlay) {
+        overlay.hidden = true;
+      }
+    }
+  });
 
     return shell(
       `Halo, ${state.user?.name || "warga"}!`,
-      "Informasi kunjungan dan ringkasan kas kampung.",
+      "Informasi kunjungan dan ringkasan kas Jimpitan.",
       `
         <div class="stats-grid">
           ${stat("Jumlah Rumah", state.db.houses.length, "⌂")}
@@ -1812,6 +2438,7 @@ async function rejectAccount(uid) {
 
 let qrScanner = null;
 let scanProcessing = false;
+let pendingJimpitan = null;
 
 function setScanMessage(message, type = "info") {
   const target = $("scanMessage");
@@ -1909,12 +2536,40 @@ async function stopQrScanner() {
   setScanMessage("Pemindaian dihentikan.");
 }
 
+
 async function processScannedQr(decodedText) {
   let qrData;
 
   try {
-    qrData = JSON.parse(decodedText);
-  } catch (_) {
+    const scannedText = decodedText.trim();
+
+    // Format 1: QR berupa JSON (format lama).
+    if (scannedText.startsWith("{")) {
+      qrData = JSON.parse(scannedText);
+    }
+
+    // Format 2: QR berupa URL (format baru).
+    else if (
+      scannedText.startsWith("http://") ||
+      scannedText.startsWith("https://")
+    ) {
+      const url = new URL(scannedText);
+
+      const houseId = url.searchParams.get("houseId") ||
+                      url.searchParams.get("scan");
+
+      const token = url.searchParams.get("token");
+
+      qrData = {
+        app: "RUKUN",
+        houseId,
+        token
+      };
+    } else {
+      throw new Error("Format QR tidak dikenal.");
+    }
+  } catch (error) {
+    console.error("QR parsing error:", error);
     setScanMessage("QR tidak valid atau bukan QR rumah RUKUN.", "error");
     return;
   }
@@ -1988,37 +2643,46 @@ async function processScannedQr(decodedText) {
       return;
     }
 
-    const visitRecord = {
-      houseId,
-      houseCode: house.code || houseId,
-      wilayah: house.wilayah,
-      officerId: state.user.uid,
-      officerName: state.user.name,
-      visitDate: today,
-      createdAt: new Date().toISOString(),
-      status: "visited"
-    };
+    // Simpan data rumah sementara.
+      pendingJimpitan = {
+        houseId,
+        houseCode: house.code || houseId,
+        wilayah: house.wilayah,
+        officerId: state.user.uid,
+        officerName: state.user.name,
+        visitDate: today
+      };
 
-    await set(visitRef, visitRecord);
+      // Hentikan kamera.
+      await stopQrScanner();
 
-    // Perbarui data lokal agar halaman langsung ikut berubah.
-    state.db.visits = state.db.visits.filter(
-      visit => !(visit.visitDate === today && visit.houseId === houseId)
-    );
+      // Tampilkan form pencatatan nominal.
+      showJimpitanForm(pendingJimpitan);
 
-    state.db.visits.push({
-      id: `${today}_${houseId}`,
-      ...visitRecord
-    });
+      function showJimpitanForm(data) {
+        const form = $("jimpitanForm");
+        const houseInfo = $("jimpitanHouseInfo");
 
-    saveCollection("visits");
+        if (!form || !houseInfo) {
+          setScanMessage(
+            "Form pencatatan nominal belum tersedia di halaman.",
+            "error"
+          );
+          return;
+        }
 
-    setScanMessage(
-      `Berhasil! Rumah ${house.code || houseId} di wilayah ${house.wilayah} tercatat dikunjungi.`,
-      "success"
-    );
+  houseInfo.textContent =
+    `${data.houseCode} - ${data.wilayah}`;
 
-    await stopQrScanner();
+  $("jimpitanAmount").value = "";
+
+  form.hidden = false;
+
+  setScanMessage(
+    "QR berhasil divalidasi. Silakan masukkan nominal jimpitan.",
+    "success"
+  );
+}
 
   } catch (error) {
     console.error("Pencatatan kunjungan gagal:", error);
@@ -2027,6 +2691,109 @@ async function processScannedQr(decodedText) {
       "Gagal mencatat kunjungan ke Firebase. Periksa koneksi atau izin database.",
       "error"
     );
+  }
+}
+
+async function saveJimpitan() {
+  if (!pendingJimpitan) {
+    setScanMessage("Data rumah belum tersedia. Silakan scan QR ulang.", "error");
+    return;
+  }
+
+  const amountInput = $("jimpitanAmount");
+  const saveButton = $("saveJimpitan");
+
+  const amount = Number(amountInput?.value);
+  const note = $("jimpitanNote")?.value.trim() || "";
+
+  if (!Number.isSafeInteger(amount) || amount <= 0) {
+    setScanMessage("Masukkan nominal jimpitan yang valid.", "error");
+    amountInput?.focus();
+    return;
+  }
+
+  saveButton.disabled = true;
+  saveButton.textContent = "Menyimpan...";
+
+  try {
+    const data = pendingJimpitan;
+    const paymentId = push(ref(database, "payments")).key;
+
+    if (!paymentId) {
+      throw new Error("Gagal membuat ID pembayaran.");
+    }
+
+    const paymentRecord = {
+      id: paymentId,
+      houseId: data.houseId,
+      houseCode: data.houseCode,
+      wilayah: data.wilayah,
+      amount: amount,
+      note: note,
+      officerId: data.officerId,
+      officerName: data.officerName,
+      paymentDate: data.visitDate,
+      createdAt: new Date().toISOString(),
+      status: "tercatat"
+    };
+
+    const visitRecord = {
+      houseId: data.houseId,
+      houseCode: data.houseCode,
+      wilayah: data.wilayah,
+      officerId: data.officerId,
+      officerName: data.officerName,
+      visitDate: data.visitDate,
+      createdAt: new Date().toISOString(),
+      status: "visited",
+      paymentId,
+      note: note,
+      amount
+    };
+
+    const visitPath = `visits/${data.visitDate}/${data.houseId}`;
+
+    // Simpan pembayaran dan kunjungan secara bersamaan.
+    const updates = {};
+
+    updates[`payments/${paymentId}`] = paymentRecord;
+    updates[visitPath] = visitRecord;
+
+    await update(ref(database), updates);
+
+    state.db.visits = state.db.visits.filter(
+      visit =>
+        !(visit.visitDate === data.visitDate &&
+          visit.houseId === data.houseId)
+    );
+
+    state.db.visits.push({
+      id: `${data.visitDate}_${data.houseId}`,
+      ...visitRecord
+    });
+
+    saveCollection("visits");
+
+    pendingJimpitan = null;
+
+    $("jimpitanForm").hidden = true;
+
+    setScanMessage(
+      `Berhasil! Jimpitan Rp ${amount.toLocaleString("id-ID")} dari rumah ${data.houseCode} berhasil disimpan.`,
+      "success"
+    );
+
+  } catch (error) {
+    console.error("Gagal menyimpan jimpitan:", error);
+
+    setScanMessage(
+      `Gagal menyimpan jimpitan: ${error.code || error.message}`,
+      "error"
+    );
+
+  } finally {
+    saveButton.disabled = false;
+    saveButton.textContent = "Simpan Setoran";
   }
 }
 
@@ -2096,7 +2863,6 @@ async function syncHousesToFirebase() {
   };
 }
 
-
   // =========================================================
   // RENDER HALAMAN
   // =========================================================
@@ -2128,6 +2894,8 @@ async function syncHousesToFirebase() {
     } else {
       html = renderWarga(page);
     }
+
+    html = withExportButton(html, page);
 
     const content = $("pageContent");
 
@@ -2186,15 +2954,19 @@ async function syncHousesToFirebase() {
       resident: "residents",
       house: "houses",
       officer: "officers",
+      pengurus: "pengurus",
       expense: "expenses",
-      deposit: "deposits"
+      deposit: "deposits",
+      visit: "visits"
     })[type];
 
     if (!collection) return;
 
     const item = id
-      ? state.db[collection].find((record) => record.id === id)
-      : null;
+    ? state.db[collection].find(
+        (record) => record.id === id
+      )
+    : null;
 
     if (id && !item) return;
 
@@ -2249,7 +3021,6 @@ async function syncHousesToFirebase() {
     }
 
     // FORM RUMAH
-    
       else if (type === "house") {
       title = edit ? "Edit Data Rumah" : "Tambah Rumah";
 
@@ -2298,7 +3069,6 @@ async function syncHousesToFirebase() {
     }
 
     // FORM PETUGAS
-  
     else if (type === "officer") {
       title = edit ? "Edit Data Petugas" : "Tambah Petugas";
 
@@ -2363,6 +3133,80 @@ async function syncHousesToFirebase() {
       `;
       }
 
+    // FORM PENGURUS
+    else if (type === "pengurus") {
+      title = edit ? "Edit Data Pengurus" : "Tambah Pengurus";
+
+      fields = `
+        <div class="form-field">
+          <label>Nama lengkap</label>
+          <input
+            class="field-control"
+            name="name"
+            maxlength="100"
+            required
+            value="${esc(item?.name || "")}"
+            placeholder="Nama lengkap pengurus"
+          >
+        </div>
+
+        <div class="form-field">
+          <label>Email</label>
+          <input
+            class="field-control"
+            type="email"
+            name="email"
+            required
+            value="${esc(item?.email || "")}"
+          >
+          ${edit ? `
+            <small>Email tidak dapat diubah melalui form ini.</small>
+          ` : ""}
+        </div>
+
+        ${edit ? "" : `
+          <div class="form-field">
+            <label>Password awal</label>
+            <input
+              class="field-control"
+              type="password"
+              name="password"
+              minlength="8"
+              required
+              autocomplete="new-password"
+              placeholder="Minimal 8 karakter"
+            >
+          </div>
+        `}
+
+        <div class="form-field">
+          <label>Nomor telepon</label>
+          <input
+            class="field-control"
+            name="phone"
+            maxlength="20"
+            inputmode="tel"
+            value="${esc(item?.phone || "")}"
+          >
+        </div>
+
+        <div class="form-field">
+          <label>Status akun</label>
+          <select class="field-control" name="active">
+            <option value="true"
+              ${item?.active !== false ? "selected" : ""}>
+              Aktif
+            </option>
+
+            <option value="false"
+              ${item?.active === false ? "selected" : ""}>
+              Nonaktif
+            </option>
+          </select>
+        </div>
+      `;
+    }
+
       // FORM SETORAN
       else if (type === "deposit") {
         title = "Catat Penyerahan Uang";
@@ -2400,7 +3244,7 @@ async function syncHousesToFirebase() {
       }
 
     // FORM PENGELUARAN
-    else {
+    else if (type === "expense") {
       title = "Tambah Pengeluaran";
 
       fields = `
@@ -2424,6 +3268,37 @@ async function syncHousesToFirebase() {
             step="1"
             required
           >
+        </div>
+      `;
+    }
+
+    // FORM RIWAYAT KUNJUNGAN
+    else if (type === "visit") {
+      title = "Edit Riwayat Kunjungan";
+
+      fields = `
+        <div class="form-field">
+          <label>Nominal Jimpitan (Rp)</label>
+          <input
+            class="field-control"
+            type="number"
+            name="amount"
+            min="1"
+            step="1"
+            required
+            value="${Number(item?.amount || 0)}"
+          >
+        </div>
+
+        <div class="form-field">
+          <label>Keterangan</label>
+          <textarea
+            class="field-control"
+            name="note"
+            rows="3"
+            maxlength="500"
+            placeholder="Masukkan keterangan kunjungan"
+          >${esc(item?.note || "")}</textarea>
         </div>
       `;
     }
@@ -2487,7 +3362,6 @@ async function syncHousesToFirebase() {
   // =========================================================
   // SIMPAN DATA FORM
   // =========================================================
-
   async function saveModal(form) {
     if (!state.modal) return;
 
@@ -2497,12 +3371,16 @@ async function syncHousesToFirebase() {
       new FormData(form).entries()
     );
 
+    values.active = values.active === "true";
+
     const collection = ({
       resident: "residents",
       house: "houses",
       officer: "officers",
+      pengurus: "users",
       expense: "expenses",
-      deposit: "deposits"
+      deposit: "deposits",
+      visit: "visits"
     })[type];
 
     if (!collection) return;
@@ -2544,7 +3422,11 @@ async function syncHousesToFirebase() {
       values.name = values.name.trim();
       values.email = values.email.trim().toLowerCase();
       values.phone = values.phone.trim();
-      values.active = values.active === "true";
+
+      // Pastikan nilai status menjadi boolean
+      values.active = String(values.active) === "true";
+
+      console.log("STATUS PETUGAS:", values.active);
 
       if (!values.name || !values.email) {
         return alert("Nama dan email petugas wajib diisi.");
@@ -2564,25 +3446,157 @@ async function syncHousesToFirebase() {
       }
     }
 
+    // EDIT RIWAYAT KUNJUNGAN
+      if (type === "visit") {
+        try {
+          const visit = state.db.visits.find(
+            item => item.id === id
+          );
 
-    // SIMPAN DATA WARGA, RUMAH, DAN PETUGAS KE FIREBASE
-    if (["resident", "house", "officer"].includes(type)) {
+          if (!visit) return;
+
+          const amount = Number(values.amount);
+          const note = (values.note || "").trim();
+
+          if (!Number.isSafeInteger(amount) || amount <= 0) {
+            showRukunToast(
+              "Nominal tidak valid",
+              "Masukkan nominal jimpitan yang benar.",
+              "warning"
+            );
+            return;
+          }
+
+          const visitPath =
+            `visits/${visit.visitDate}/${visit.houseId}`;
+
+          // Update langsung pada node kunjungan
+          console.log("Mencoba memperbarui kunjungan:", visitPath);
+
+          await update(
+            ref(database, visitPath),
+            {
+              amount: amount,
+              note: note,
+              updatedAt: new Date().toISOString()
+            }
+          );
+
+          console.log("UPDATE VISITS BERHASIL");
+
+          // Jika ada pembayaran terkait, perbarui juga
+          if (visit.paymentId) {
+            await update(
+              ref(database, `payments/${visit.paymentId}`),
+              {
+                amount: amount,
+                note: note,
+                updatedAt: new Date().toISOString()
+              }
+            );
+
+            console.log("UPDATE PAYMENTS BERHASIL");
+          }
+
+          await loadFirebaseData();
+
+          closeModal();
+          renderPage(state.page);
+
+          showRukunToast(
+            "Berhasil diperbarui",
+            "Nominal dan keterangan kunjungan berhasil diperbarui.",
+            "success"
+          );
+
+        } catch (error) {
+          console.error("Gagal mengedit riwayat:", error);
+
+          showRukunToast(
+            "Gagal memperbarui riwayat",
+            error.message || "Periksa koneksi dan Security Rules Firebase.",
+            "error"
+          );
+        }
+
+        return;
+      }
+
+    // SIMPAN DATA WARGA, RUMAH, PETUGAS, DAN PENGURUS KE FIREBASE
+    if (["resident", "house", "officer", "pengurus"].includes(type)) {
       try {
         let recordId = id;
+
+        // NORMALISASI DATA PENGURUS
+        if (type === "pengurus") {
+          values.name = values.name.trim();
+          values.email = values.email.trim().toLowerCase();
+          values.phone = (values.phone || "").trim();
+
+          if (!values.name || !values.email) {
+            showRukunToast(
+              "Data belum lengkap",
+              "Nama dan email Pengurus wajib diisi.",
+              "info"
+            );
+            return;
+          }
+
+          // Validasi password hanya saat tambah Pengurus
+          if (!id && (!values.password || values.password.length < 8)) {
+            showRukunToast(
+              "Password tidak valid",
+              "Password awal minimal 8 karakter.",
+              "info"
+            );
+            return;
+          }
+
+          // Periksa email duplikat
+          const emailExists = (state.db.pengurus || []).some(
+            pengurus =>
+              pengurus.email?.toLowerCase() === values.email &&
+              pengurus.id !== id
+          );
+
+          if (emailExists) {
+            showRukunToast(
+              "Email sudah digunakan",
+              "Gunakan email lain untuk akun Pengurus.",
+              "warning"
+            );
+            return;
+          }
+        }
+
+        // NORMALISASI DATA PETUGAS
+        if (type === "officer") {
+          values.name = values.name.trim();
+          values.email = values.email.trim().toLowerCase();
+          values.phone = values.phone.trim();
+        }
+
+        // Status sudah berupa boolean dari awal fungsi
+        console.log("STATUS PETUGAS:", values.active);
+
+        // BUAT RECORD
         let record = { ...values };
 
-        // ---------------- PETUGAS ----------------
-        if (type === "officer") {
+        // PROSES AKUN PETUGAS DAN PENGURUS
+        if (type === "officer" || type === "pengurus") {
           const password = values.password || "";
-          delete record.password;
 
+          // Buat akun Firebase Auth hanya untuk akun baru
           if (!id) {
             if (password.length < 8) {
-              alert("Password awal minimal 8 karakter.");
+              showRukunToast(
+                "Password tidak valid",
+                "Password awal minimal 8 karakter.",
+                "info"
+              );
               return;
             }
 
-            // Buat akun Authentication tanpa mengeluarkan Admin.
             const credential = await createUserWithEmailAndPassword(
               staffAuth,
               values.email,
@@ -2594,20 +3608,23 @@ async function syncHousesToFirebase() {
             await signOut(staffAuth);
           }
 
-          record = {
-            ...record,
-            role: "petugas",
-            status: "approved",
-            active: values.active === true,
-            updatedAt: new Date().toISOString()
-          };
+          // Password tidak disimpan ke Realtime Database
+          delete record.password;
+
+         record = {
+          ...record,
+          role: type === "officer" ? "petugas" : "pengurus",
+          status: "approved",
+          active: values.active,
+          updatedAt: new Date().toISOString()
+        };
 
           if (!id) {
             record.createdAt = new Date().toISOString();
           }
         }
 
-        // ---------------- WARGA / RUMAH ----------------
+        // PROSES WARGA DAN RUMAH
         else if (!id) {
           const prefix = type === "resident" ? "W" : "H";
 
@@ -2634,33 +3651,48 @@ async function syncHousesToFirebase() {
           }
         }
 
-        // Petugas disimpan ke users/{uid}
-        // Warga disimpan ke residents/{id}
-        // Rumah disimpan ke houses/{id}
+        // TENTUKAN LOKASI PENYIMPANAN FIREBASE
         const firebasePath =
-          type === "officer"
+          type === "officer" || type === "pengurus"
             ? `users/${recordId}`
             : `${collection}/${recordId}`;
 
+        // SIMPAN KE FIREBASE
         await set(ref(database, firebasePath), record);
 
+        // MUAT ULANG DATA
         await loadFirebaseData();
 
         closeModal();
         renderPage(state.page);
 
+        const label =
+          type === "pengurus" ? "Pengurus" :
+          type === "officer" ? "Petugas" :
+          type === "resident" ? "Warga" :
+          "Rumah";
+
         showRukunToast(
-          "Data warga berhasil disimpan",
-          "Data berhasil disimpan ke Firebase.",
+          `${label} berhasil disimpan`,
+          `Data ${label.toLowerCase()} berhasil disimpan ke Firebase.`,
           "success"
         );
 
       } catch (error) {
         console.error("Gagal menyimpan data:", error);
 
+        // Pastikan akun sekunder keluar jika masih login
+        try {
+          if (staffAuth.currentUser) {
+            await signOut(staffAuth);
+          }
+        } catch (signOutError) {
+          console.error("Gagal keluar dari akun sekunder:", signOutError);
+        }
+
         showRukunToast(
           "Gagal menyimpan data",
-          "Periksa koneksi internet dan coba kembali.",
+          error.message || "Periksa koneksi internet dan coba kembali.",
           "error"
         );
       }
@@ -2752,94 +3784,173 @@ async function syncHousesToFirebase() {
 
   // =========================================================
   // HAPUS DATA
-  // =========================================================
+  // =========================================================  
+    async function deleteRecord(type, id) {
 
-  async function deleteRecord(type, id) {
-    const collection = ({
-      resident: "residents",
-      house: "houses",
-      officer: "officers"
-    })[type];
+      // KHUSUS HAPUS RIWAYAT KUNJUNGAN
+      if (type === "visit") {
+        const visit = state.db.visits.find(
+          item => item.id === id
+        );
 
-    if (!collection) return;
+        if (!visit) {
+          showRukunToast(
+            "Data tidak ditemukan",
+            "Riwayat kunjungan tidak ditemukan.",
+            "warning"
+          );
+          return;
+        }
 
-    if (
-      type === "house" &&
-      state.db.residents.some((resident) => resident.houseId === id)
-    ) {
-      alert(
-        "Rumah masih terhubung dengan data warga. Pindahkan warga terlebih dahulu."
+        // Petugas hanya boleh menghapus riwayat miliknya sendiri
+        if (
+          state.user?.role === "petugas" &&
+          visit.officerId !== auth.currentUser?.uid
+        ) {
+          showRukunToast(
+            "Akses ditolak",
+            "Kamu hanya bisa menghapus riwayat kunjungan milik sendiri.",
+            "warning"
+          );
+          return;
+        }
+
+        const confirmed = await showRukunConfirm(
+          "Hapus riwayat kunjungan",
+          "Apakah kamu yakin ingin menghapus riwayat kunjungan dan pembayaran terkait? Tindakan ini tidak dapat dibatalkan.",
+          "Ya, Hapus"
+        );
+
+        if (!confirmed) return;
+
+        try {
+          const updates = {};
+
+          updates[
+            `visits/${visit.visitDate}/${visit.houseId}`
+          ] = null;
+
+          if (visit.paymentId) {
+            updates[
+              `payments/${visit.paymentId}`
+            ] = null;
+          }
+
+          await update(ref(database), updates);
+
+          await loadFirebaseData();
+          closeModal();
+          renderPage(state.page);
+
+          showRukunToast(
+            "Berhasil",
+            "Riwayat kunjungan dan pembayaran terkait berhasil dihapus.",
+            "success"
+          );
+
+        } catch (error) {
+          console.error("Gagal menghapus riwayat:", error);
+
+          showRukunToast(
+            "Gagal menghapus riwayat",
+            error.message || "Periksa Firebase Security Rules.",
+            "error"
+          );
+        }
+
+        return;
+      }
+
+      // DATA LAINNYA
+      const collection = ({
+        resident: "residents",
+        house: "houses",
+        officer: "officers",
+        pengurus: "pengurus"
+      })[type];
+
+      if (!collection) return;
+
+      // CEK KETERKAITAN RUMAH DENGAN WARGA
+      if (
+        type === "house" &&
+        state.db.residents.some(resident => resident.houseId === id)
+      ) {
+        showRukunToast(
+          "Rumah tidak dapat dihapus",
+          "Rumah masih terhubung dengan data warga. Pindahkan warga terlebih dahulu.",
+          "warning"
+        );
+        return;
+      }
+
+      // CEK RIWAYAT KUNJUNGAN RUMAH
+      if (
+        type === "house" &&
+        state.db.visits.some(visit => visit.houseId === id)
+      ) {
+        showRukunToast(
+          "Rumah tidak dapat dihapus",
+          "Rumah memiliki riwayat kunjungan.",
+          "warning"
+        );
+        return;
+      }
+
+      const record = state.db[collection]?.find(
+        item => item.id === id
       );
-      return;
-    }
 
-    if (
-      type === "house" &&
-      state.db.visits.some((visit) => visit.houseId === id)
-    ) {
-      alert(
-        "Rumah memiliki riwayat kunjungan dan tidak dapat dihapus."
+      if (!record) return;
+
+      const recordLabel =
+        type === "resident" ? "warga" :
+        type === "house" ? "rumah" :
+        type === "officer" ? "petugas" :
+        "pengurus";
+
+      const confirmed = await showRukunConfirm(
+        `Hapus ${recordLabel}`,
+        `Apakah kamu yakin ingin menghapus data ${recordLabel} ${record.name || ""}? Tindakan ini tidak dapat dibatalkan.`,
+        "Ya, Hapus"
       );
-      return;
+
+      if (!confirmed) return;
+
+      try {
+        if (type === "officer") {
+          await update(ref(database, `users/${id}`), {
+            active: false,
+            status: "disabled",
+            updatedAt: new Date().toISOString()
+          });
+        } else if (type === "pengurus") {
+          await remove(ref(database, `users/${id}`));
+        } else {
+          await remove(ref(database, `${collection}/${id}`));
+        }
+
+        await loadFirebaseData();
+        renderPage(state.page);
+
+        showRukunToast(
+          "Berhasil",
+          type === "officer"
+            ? "Akun Petugas berhasil dinonaktifkan."
+            : `Data ${recordLabel} berhasil dihapus.`,
+          "success"
+        );
+
+      } catch (error) {
+        console.error("Gagal menghapus data:", error);
+
+        showRukunToast(
+          "Gagal menghapus data",
+          error.message || "Periksa koneksi dan Firebase Security Rules.",
+          "error"
+        );
+      }
     }
-
-    const record = state.db[collection].find(
-      (item) => item.id === id
-    );
-
-    if (!record) return;
-
-  const recordLabel = type === "resident"
-    ? "warga"
-    : type === "house"
-    ? "rumah"
-    : "petugas";
-
-  const confirmed = await showRukunConfirm(
-    `Hapus ${recordLabel}`,
-    `Apakah kamu yakin ingin menghapus ${recordLabel} ini? Tindakan ini tidak dapat dibatalkan.`,
-    "Ya, Hapus"
-  );
-
-  if (!confirmed) return;
-
-    try {
-  if (type === "officer") {
-    // Nonaktifkan profil Petugas di users/{uid}.
-    await update(ref(database, `users/${id}`), {
-      active: false,
-      status: "disabled",
-      updatedAt: new Date().toISOString()
-    });
-
-    await loadFirebaseData();
-
-    renderPage(state.page);
-
-    alert("Akun Petugas berhasil dinonaktifkan.");
-    return;
-  }
-
-  await remove(ref(database, `${collection}/${id}`));
-
-  await loadFirebaseData();
-
-  renderPage(state.page);
-
-  alert("Data berhasil dihapus dari Firebase.");
-
-} catch (error) {
-  console.error("Gagal menghapus data:", error);
-
-  alert(
-    "Gagal menghapus data Firebase: " +
-    (error.message || "Periksa Security Rules.")
-  );
-}
-
-    saveCollection(collection);
-    renderPage(state.page);
-  }
 
   // =========================================================
   // PENCARIAN DATA
@@ -3021,162 +4132,452 @@ async function syncHousesToFirebase() {
     printWindow.document.close();
   }
 
-  // =========================================================
-  // EVENT LISTENER
-  // =========================================================
+  
+// =========================================================
+// EVENT LISTENER
+// =========================================================
+document.addEventListener("click", async (event) => {
 
-  document.addEventListener("click", async (event) => {
-      const startScanButton = event.target.closest("#startScan");
+// BUKA INFORMASI TAGIHAN
+const infoButton = event.target.closest(
+  ".info-tagihan-toggle"
+);
 
-      if (startScanButton) {
-        startQrScanner();
-        return;
-      }
+if (infoButton) {
+  const panel = document.getElementById("infoTagihanPanel");
 
-      const stopScanButton = event.target.closest("#stopScan");
+  if (panel) panel.hidden = false;
+  return;
+}
 
-      if (stopScanButton) {
-        stopQrScanner();
-        return;
-      }
+// TUTUP DENGAN TOMBOL
+if (event.target.closest("[data-close-info-tagihan]")) {
+  const panel = document.getElementById("infoTagihanPanel");
 
-    const pageButton = event.target.closest("[data-page]");
+  if (panel) panel.hidden = true;
+  return;
+}
 
-    if (pageButton) {
-      renderPage(pageButton.dataset.page);
-      $("sidebar")?.classList.remove("open");
-      return;
-    }
+// TUTUP JIKA AREA GELAP DIKLIK
+if (event.target.id === "infoTagihanPanel") {
+  event.target.hidden = true;
+  return;
+}
 
-    const modalButton = event.target.closest("[data-modal]");
+// EKSPOR EXCEL
+const exportButton = event.target.closest("[data-export-page]");
 
-    if (modalButton) {
-      openModal(modalButton.dataset.modal);
-      return;
-    }
+if (exportButton) {
+  exportCurrentPageToExcel(
+    exportButton.dataset.exportPage
+  );
+  return;
+}
 
-    const editButton = event.target.closest("[data-edit]");
+// SCAN QR
+  const startScanButton = event.target.closest("#startScan");
 
-    if (editButton) {
-      openModal(
-        editButton.dataset.edit,
-        editButton.dataset.id
-      );
-      return;
-    }
+  if (startScanButton) {
+    startQrScanner();
+    return;
+  }
 
-    const deleteButton = event.target.closest("[data-delete]");
+  const stopScanButton = event.target.closest("#stopScan");
 
-    if (deleteButton) {
-      deleteRecord(
-        deleteButton.dataset.delete,
-        deleteButton.dataset.id
-      );
-      return;
-    }
+  if (stopScanButton) {
+    stopQrScanner();
+    return;
+  }
 
-    if (event.target.closest("[data-close-modal]")) {
-      closeModal();
-      return;
-    }
+  // =======================================================
+  // SIMPAN JIMPITAN
+  // =======================================================
+  const saveJimpitanButton = event.target.closest("#saveJimpitan");
 
-    const printOne = event.target.closest("[data-print-one]");
+  if (saveJimpitanButton) {
+    await saveJimpitan();
+    return;
+  }
 
-    if (printOne) {
-      printQr([printOne.dataset.printOne]);
-      return;
-    }
+  const cancelJimpitanButton = event.target.closest("#cancelJimpitan");
 
-    if (event.target.closest("[data-print-all]")) {
-      printQr(state.db.houses.map((house) => house.id));
-      return;
-    }
+  if (cancelJimpitanButton) {
+    pendingJimpitan = null;
 
-        const deleteDepositButton = event.target.closest(
-      "[data-delete-deposit]"
+    const form = $("jimpitanForm");
+    if (form) form.hidden = true;
+
+    setScanMessage("Pencatatan jimpitan dibatalkan.", "warning");
+    return;
+  }
+
+  // =======================================================
+  // EDIT DATA PENGURUS
+  // =======================================================
+  const editPengurusBtn = event.target.closest(
+    "[data-edit-pengurus]"
+  );
+
+  if (editPengurusBtn) {
+    const pengurusId = editPengurusBtn.dataset.editPengurus;
+
+    openModal("pengurus", pengurusId);
+    return;
+  }
+
+  // =======================================================
+  // HAPUS DATA PENGURUS
+  // =======================================================
+  const deletePengurusBtn = event.target.closest(
+    "[data-delete-pengurus]"
+  );
+
+  if (deletePengurusBtn) {
+    const pengurusId = deletePengurusBtn.dataset.deletePengurus;
+
+    deleteRecord("pengurus", pengurusId);
+    return;
+  }
+
+  // =======================================================
+  // NAVIGASI HALAMAN
+  // =======================================================
+  const pageButton = event.target.closest("[data-page]");
+
+  if (pageButton) {
+    renderPage(pageButton.dataset.page);
+    $("sidebar")?.classList.remove("open");
+    return;
+  }
+
+  // =======================================================
+  // BUKA MODAL
+  // =======================================================
+  const modalButton = event.target.closest("[data-modal]");
+
+  if (modalButton) {
+    openModal(modalButton.dataset.modal);
+    return;
+  }
+
+  // =======================================================
+  // EDIT DATA
+  // =======================================================
+  const editButton = event.target.closest("[data-edit]");
+
+  if (editButton) {
+    openModal(
+      editButton.dataset.edit,
+      editButton.dataset.id
+    );
+    return;
+  }
+
+  // =======================================================
+  // HAPUS DATA
+  // =======================================================
+  const deleteButton = event.target.closest("[data-delete]");
+
+  if (deleteButton) {
+    deleteRecord(
+      deleteButton.dataset.delete,
+      deleteButton.dataset.id
+    );
+    return;
+  }
+
+  // =======================================================
+  // TUTUP MODAL
+  // =======================================================
+  if (event.target.closest("[data-close-modal]")) {
+    closeModal();
+    return;
+  }
+
+  // =======================================================
+  // CETAK QR
+  // =======================================================
+  const printOne = event.target.closest("[data-print-one]");
+
+  if (printOne) {
+    printQr([printOne.dataset.printOne]);
+    return;
+  }
+
+  if (event.target.closest("[data-print-all]")) {
+    printQr(state.db.houses.map((house) => house.id));
+    return;
+  }
+
+  // =======================================================
+  // HAPUS RIWAYAT PENYERAHAN
+  // =======================================================
+  const deleteDepositButton = event.target.closest(
+    "[data-delete-deposit]"
+  );
+
+  if (deleteDepositButton) {
+    deleteDepositHistory(
+      deleteDepositButton.dataset.deleteDeposit
     );
 
-    if (deleteDepositButton) {
-      deleteDepositHistory(
-        deleteDepositButton.dataset.deleteDeposit
-      );
+    return;
+  }
 
-      return;
-    }
+  // =======================================================
+  // EDIT RIWAYAT KUNJUNGAN
+  // =======================================================
+  const editVisitButton = event.target.closest("[data-edit-visit]");
 
-    // KONFIRMASI PENERIMAAN SETORAN OLEH PENGURUS
-    const confirmButton = event.target.closest(
-      "[data-confirm-deposit]"
+  if (editVisitButton) {
+    const visitId = editVisitButton.dataset.editVisit;
+
+    openModal("visit", visitId);
+    return;
+  }
+
+  // =======================================================
+  // HAPUS RIWAYAT KUNJUNGAN
+  // =======================================================
+  const deleteVisitButton = event.target.closest("[data-delete-visit]");
+
+  if (deleteVisitButton) {
+    const visitId = deleteVisitButton.dataset.deleteVisit;
+
+    deleteRecord("visit", visitId);
+    return;
+  }
+
+  // =======================================================
+  // KONFIRMASI PENERIMAAN SETORAN OLEH PENGURUS
+  // =======================================================
+  const confirmButton = event.target.closest(
+    "[data-confirm-deposit]"
+  );
+
+  if (confirmButton) {
+    const deposit = state.db.deposits.find(
+      (item) => item.id === confirmButton.dataset.confirmDeposit
     );
 
-    if (confirmButton) {
-      const deposit = state.db.deposits.find(
-        (item) => item.id === confirmButton.dataset.confirmDeposit
-      );
+    if (!deposit || deposit.managerConfirmed) return;
 
-      if (!deposit || deposit.managerConfirmed) return;
-
-      const confirmed = await showRukunConfirm(
-        "Konfirmasi penerimaan setoran",
-        "Pastikan uang setoran dari Petugas sudah diterima secara langsung.",
-        "Ya, Terima"
-      );
+    const confirmed = await showRukunConfirm(
+      "Konfirmasi penerimaan setoran",
+      "Pastikan uang setoran dari Petugas sudah diterima secara langsung.",
+      "Ya, Terima"
+    );
 
     if (!confirmed) return;
 
-      deposit.managerConfirmed = true;
-      deposit.managerConfirmedAt = new Date().toISOString();
-      deposit.status = "Terverifikasi";
+    deposit.managerConfirmed = true;
+    deposit.managerConfirmedAt = new Date().toISOString();
+    deposit.status = "Terverifikasi";
 
-      saveCollection("deposits");
-      renderPage(state.page);
-    }
+    saveCollection("deposits");
+    renderPage(state.page);
+    return;
+  }
 
-    const approveButton = event.target.closest("[data-approve-user]");
+  // =======================================================
+  // PERSETUJUAN AKUN
+  // =======================================================
+  const approveButton = event.target.closest("[data-approve-user]");
 
-    if (approveButton) {
-      approveAccount(approveButton.dataset.approveUser);
-      return;
-    }
+  if (approveButton) {
+    approveAccount(approveButton.dataset.approveUser);
+    return;
+  }
 
-    const rejectButton = event.target.closest("[data-reject-user]");
+  // =======================================================
+  // PENOLAKAN AKUN
+  // =======================================================
+  const rejectButton = event.target.closest("[data-reject-user]");
 
-    if (rejectButton) {
-      rejectAccount(rejectButton.dataset.rejectUser);
-      return;
-    }
-  });
+  if (rejectButton) {
+    rejectAccount(rejectButton.dataset.rejectUser);
+    return;
+  }
 
-  // SUBMIT FORM
-  document.addEventListener("submit", async (event) => {
+});
+
+
+// =========================================================
+// SUBMIT FORM
+// =========================================================
+document.addEventListener("submit", async (event) => {
+
   if (event.target.id === "dataForm") {
     event.preventDefault();
 
     await saveModal(event.target);
   }
+
 });
 
-  // PENCARIAN
-  document.addEventListener("input", (event) => {
-    if (event.target.id === "residentSearch") {
-      filterTable("resident", event.target.value);
-    }
 
-    if (event.target.id === "houseSearch") {
-      filterTable("house", event.target.value);
-    }
+// =========================================================
+// PENCARIAN
+// =========================================================
+document.addEventListener("input", (event) => {
 
-    if (event.target.id === "officerSearch") {
-      filterTable("officer", event.target.value);
-    }
+  if (event.target.id === "residentSearch") {
+    filterTable("resident", event.target.value);
+  }
+
+  if (event.target.id === "houseSearch") {
+    filterTable("house", event.target.value);
+  }
+
+  if (event.target.id === "officerSearch") {
+    filterTable("officer", event.target.value);
+  }
+
+});
+
+// =========================================================
+// TUTUP MODAL DENGAN ESCAPE
+// =========================================================
+document.addEventListener("keydown", (event) => {
+
+  if (event.key === "Escape") {
+    closeModal();
+  }
+
+});
+
+// =========================================================
+// EKSPOR SEMUA TABEL MENU KE EXCEL
+// =========================================================
+function exportCurrentPageToExcel(page) {
+  if (typeof XLSX === "undefined") {
+    showRukunToast(
+      "Library Excel belum berhasil dimuat.",
+      "error"
+    );
+    return;
+  }
+
+  const content = $("pageContent");
+
+  if (!content) return;
+
+  const tables = content.querySelectorAll("table");
+
+  if (!tables.length) {
+    showRukunToast(
+      "Tidak ada tabel data pada menu ini.",
+      "warning"
+    );
+    return;
+  }
+
+  const workbook = XLSX.utils.book_new();
+
+  let exportedCount = 0;
+
+  tables.forEach((tableElement, index) => {
+    const rows = Array.from(
+      tableElement.querySelectorAll("tr")
+    );
+
+    if (!rows.length) return;
+
+    const excelData = [];
+    const headerRow =
+      tableElement.querySelector("thead tr") ||
+      rows.find((row) => row.querySelector("th"));
+
+    const headerCells = headerRow
+      ? Array.from(headerRow.querySelectorAll("th, td"))
+      : [];
+
+    const excludedIndexes = headerCells
+      .map((cell, index) => ({
+        index,
+        name: cell.innerText.trim().toLowerCase()
+      }))
+      .filter((item) =>
+        ["aksi", "action"].includes(item.name)
+      )
+      .map((item) => item.index);
+
+    rows.forEach((row) => {
+      const cells = Array.from(
+        row.querySelectorAll("th, td")
+      );
+
+      const values = cells
+        .filter((cell, index) =>
+          !excludedIndexes.includes(index)
+        )
+        .map((cell) => cell.innerText.trim());
+
+      if (values.length && values.some(Boolean)) {
+        excelData.push(values);
+      }
+    });
+
+    if (!excelData.length) return;
+
+    const worksheet = XLSX.utils.aoa_to_sheet(excelData);
+
+    worksheet["!cols"] = excelData[0].map((_, colIndex) => {
+      const maxLength = Math.max(
+        ...excelData.map((row) =>
+          String(row[colIndex] || "").length
+        ),
+        12
+      );
+
+      return {
+        wch: Math.min(maxLength + 3, 40)
+      };
+    });
+
+    const heading = tableElement
+      .closest(".panel")
+      ?.querySelector("h3")
+      ?.innerText
+      ?.trim();
+
+    const sheetName = (
+      heading || `Data ${index + 1}`
+    )
+      .replace(/[\\/?*[\]:]/g, "")
+      .substring(0, 31);
+
+    XLSX.utils.book_append_sheet(
+      workbook,
+      worksheet,
+      sheetName || `Data ${index + 1}`
+    );
+
+    exportedCount++;
   });
 
-  // TUTUP MODAL DENGAN ESCAPE
-  document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") {
-      closeModal();
-    }
-  });
+  if (!exportedCount) {
+    showRukunToast(
+      "Tabel belum memiliki data untuk diekspor.",
+      "warning"
+    );
+    return;
+  }
+
+  const safeFilename = page
+    .replace(/[\\/:*?"<>|]/g, "")
+    .replace(/\s+/g, "_");
+
+  XLSX.writeFile(
+    workbook,
+    `RUKUN_${safeFilename}.xlsx`
+  );
+
+  showRukunToast(
+    "Data berhasil diekspor ke Excel.",
+    "success"
+  );
+}
 
   // =========================================================
   // LOGIN DEMO
@@ -3622,8 +5023,6 @@ async function initializeAuthentication() {
   });
   }
 
-
-
 function showRukunToast(
   title,
   message,
@@ -3788,6 +5187,32 @@ function showRukunConfirm(
     confirmButton.focus();
   });
 }
+
+    function exportToExcel(data, filename, sheetName = "Data") {
+      if (!data || data.length === 0) {
+        showRukunToast("Tidak ada data untuk diekspor.", "warning");
+        return;
+      }
+
+      if (typeof XLSX === "undefined") {
+        showRukunToast("Library Excel belum berhasil dimuat.", "error");
+        return;
+      }
+
+      const worksheet = XLSX.utils.json_to_sheet(data);
+      const workbook = XLSX.utils.book_new();
+
+      XLSX.utils.book_append_sheet(
+        workbook,
+        worksheet,
+        sheetName
+      );
+
+      XLSX.writeFile(
+        workbook,
+        `${filename}.xlsx`
+      );
+    }
 
   // =========================================================
   // INISIALISASI
