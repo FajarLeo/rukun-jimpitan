@@ -2444,6 +2444,7 @@ code{background:#e2e8f0;padding:2px 5px;border-radius:4px}
   }
 }
 
+
 /* =========================================
    RESPONSIVE SIDEBAR MOBILE RUKUN
 ========================================= */
@@ -2453,9 +2454,13 @@ code{background:#e2e8f0;padding:2px 5px;border-radius:4px}
   display: none;
 }
 
-@media (max-width: 768px) {
+/* =========================================
+   MOBILE / TABLET
+========================================= */
 
-  /* Sidebar menjadi drawer */
+@media screen and (max-width: 768px) {
+
+  /* SIDEBAR DEFAULT: TERSEMBUNYI */
   #app .sidebar {
     position: fixed !important;
     top: 0;
@@ -2463,21 +2468,24 @@ code{background:#e2e8f0;padding:2px 5px;border-radius:4px}
     bottom: 0;
 
     width: 260px !important;
+    height: 100vh;
     height: 100dvh;
 
-    z-index: 1001;
+    z-index: 1004 !important;
+
     transform: translateX(-100%);
     transition: transform .3s ease;
 
     overflow-y: auto;
+    visibility: visible;
   }
 
-  /* Sidebar terbuka */
+  /* SIDEBAR TERBUKA */
   #app.mobile-sidebar-open .sidebar {
     transform: translateX(0);
   }
 
-  /* Konten memenuhi layar */
+  /* KONTEN UTAMA */
   #app .main-area {
     width: 100% !important;
     margin-left: 0 !important;
@@ -2488,15 +2496,21 @@ code{background:#e2e8f0;padding:2px 5px;border-radius:4px}
     margin-left: 0 !important;
   }
 
-  /* Tombol menu mobile */
+  /* TOMBOL MENU MOBILE */
   #app .mobile-menu-toggle {
-    display: inline-flex;
+    display: inline-flex !important;
     align-items: center;
     justify-content: center;
 
+    position: relative;
+    z-index: 1005 !important;
+
     width: 42px;
     height: 42px;
+    min-width: 42px;
     flex: 0 0 42px;
+
+    padding: 0;
 
     border: 1px solid #e2e8f0;
     border-radius: 12px;
@@ -2505,6 +2519,8 @@ code{background:#e2e8f0;padding:2px 5px;border-radius:4px}
     color: #0f766e;
 
     cursor: pointer;
+    pointer-events: auto;
+    touch-action: manipulation;
   }
 
   #app .mobile-menu-toggle svg {
@@ -2512,27 +2528,34 @@ code{background:#e2e8f0;padding:2px 5px;border-radius:4px}
     height: 22px;
   }
 
-  /* Backdrop */
+  /* BACKDROP */
   #app .sidebar-backdrop {
+    display: block;
+
     position: fixed;
     inset: 0;
-    z-index: 1000;
+
+    z-index: 1003 !important;
 
     background: rgba(15, 23, 42, .45);
+
     opacity: 0;
     visibility: hidden;
+    pointer-events: none;
 
-    transition: opacity .3s ease,
-                visibility .3s ease;
+    transition:
+      opacity .3s ease,
+      visibility .3s ease;
   }
 
+  /* BACKDROP AKTIF */
   #app.mobile-sidebar-open .sidebar-backdrop {
-    display: block;
     opacity: 1;
     visibility: visible;
+    pointer-events: auto;
   }
 
-  /* Topbar */
+  /* TOPBAR */
   #app .topbar {
     padding-left: 16px;
     padding-right: 16px;
@@ -2553,8 +2576,38 @@ code{background:#e2e8f0;padding:2px 5px;border-radius:4px}
     font-size: 12px;
   }
 
-  /* Konten */
+  /* KONTEN */
   #app .content {
     padding: 20px 16px;
   }
+
+  /* HILANGKAN EFEK COLLAPSED DESKTOP */
+  #app.sidebar-collapsed .sidebar {
+    width: 260px !important;
+  }
+
+  #app.sidebar-collapsed .nav-item {
+    justify-content: flex-start;
+  }
+
+}
+
+/* =========================================
+   MOBILE KECIL
+========================================= */
+
+@media screen and (max-width: 480px) {
+
+  #app .topbar {
+    gap: 8px;
+  }
+
+  #app .topbar-right {
+    gap: 8px;
+  }
+
+  #app .content {
+    padding: 16px 12px;
+  }
+
 }
