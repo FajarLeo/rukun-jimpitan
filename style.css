@@ -38,7 +38,8 @@ code{background:#e2e8f0;padding:2px 5px;border-radius:4px}
 .action-group{display:flex;gap:6px;flex-wrap:wrap}
 .form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}
 .form-field label{display:block;font-size:11px;font-weight:700;margin-bottom:7px}
-.field-control{width:100%;height:42px;border:1px solid var(--border);border-radius:9px;padding:0 11px;background:white;color:var(--text);font:inherit;font-size:12px;outline:none}
+.field-control{width:100%;height:42px;border:1px solid var(--border);border-radius:9px;padding:0 11px;background:white;color:var(--text);font:Segoe UI;font-size:12px;outline:none}
+.field-hint{width:100%;height:42px;color:var(--text);font:Segoe UI;font-size:10px;outline:none; font-style: italic}
 .modal-backdrop{position:fixed;inset:0;background:rgba(15,23,42,.48);display:grid;place-items:center;padding:18px;z-index:20}
 .modal-card{width:min(100%,560px);max-height:90vh;overflow:auto;background:white;border-radius:16px;padding:22px;box-shadow:0 20px 60px rgba(15,23,42,.2)}
 .modal-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:18px}
