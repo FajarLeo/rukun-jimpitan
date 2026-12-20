@@ -2444,3 +2444,117 @@ code{background:#e2e8f0;padding:2px 5px;border-radius:4px}
   }
 }
 
+/* =========================================
+   RESPONSIVE SIDEBAR MOBILE RUKUN
+========================================= */
+
+.mobile-menu-toggle,
+.sidebar-backdrop {
+  display: none;
+}
+
+@media (max-width: 768px) {
+
+  /* Sidebar menjadi drawer */
+  #app .sidebar {
+    position: fixed !important;
+    top: 0;
+    left: 0;
+    bottom: 0;
+
+    width: 260px !important;
+    height: 100dvh;
+
+    z-index: 1001;
+    transform: translateX(-100%);
+    transition: transform .3s ease;
+
+    overflow-y: auto;
+  }
+
+  /* Sidebar terbuka */
+  #app.mobile-sidebar-open .sidebar {
+    transform: translateX(0);
+  }
+
+  /* Konten memenuhi layar */
+  #app .main-area {
+    width: 100% !important;
+    margin-left: 0 !important;
+    min-width: 0;
+  }
+
+  #app.sidebar-collapsed .main-area {
+    margin-left: 0 !important;
+  }
+
+  /* Tombol menu mobile */
+  #app .mobile-menu-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+
+    width: 42px;
+    height: 42px;
+    flex: 0 0 42px;
+
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+
+    background: #f0fdfa;
+    color: #0f766e;
+
+    cursor: pointer;
+  }
+
+  #app .mobile-menu-toggle svg {
+    width: 22px;
+    height: 22px;
+  }
+
+  /* Backdrop */
+  #app .sidebar-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+
+    background: rgba(15, 23, 42, .45);
+    opacity: 0;
+    visibility: hidden;
+
+    transition: opacity .3s ease,
+                visibility .3s ease;
+  }
+
+  #app.mobile-sidebar-open .sidebar-backdrop {
+    display: block;
+    opacity: 1;
+    visibility: visible;
+  }
+
+  /* Topbar */
+  #app .topbar {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+
+  #app .topbar-left {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+  }
+
+  #app .topbar-title {
+    font-size: 20px;
+  }
+
+  #app .topbar-date {
+    font-size: 12px;
+  }
+
+  /* Konten */
+  #app .content {
+    padding: 20px 16px;
+  }
+}
