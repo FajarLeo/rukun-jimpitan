@@ -5272,7 +5272,32 @@ function bindShellControls() {
         updateSidebarButton();
       });
     }
-
+  
+    // =====================================
+    // MOBILE SIDEBAR
+    // =====================================
+    const mobileMenuToggle = $("mobileMenuToggle");
+    const sidebarBackdrop = $("sidebarBackdrop");
+    
+    if (mobileMenuToggle && sidebarBackdrop && app) {
+    
+      mobileMenuToggle.addEventListener("click", () => {
+        app.classList.toggle("mobile-sidebar-open");
+      });
+    
+      sidebarBackdrop.addEventListener("click", () => {
+        app.classList.remove("mobile-sidebar-open");
+      });
+    
+      // Tutup sidebar setelah memilih menu
+      $("sideNav")?.addEventListener("click", (event) => {
+        if (event.target.closest(".nav-item")) {
+          app.classList.remove("mobile-sidebar-open");
+        }
+      });
+    
+    }
+  
   // ==============================
   // LOGOUT
   // ==============================
