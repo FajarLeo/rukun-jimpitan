@@ -623,3 +623,670 @@
     width: 100%;
   }
 }
+
+/* ======================================
+   MANAJEMEN PENGURUS - RUKUN
+====================================== */
+
+.pengurus-panel {
+  margin-top: 22px;
+  overflow: hidden;
+}
+
+.pengurus-panel .section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 20px 22px;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.pengurus-panel .section-head h3 {
+  margin: 0;
+  color: #0f172a;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.pengurus-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 12px;
+  border-radius: 20px;
+  background: #ccfbf1;
+  color: #115e59;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.pengurus-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.pengurus-table {
+  width: 100%;
+  min-width: 760px;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.pengurus-table thead {
+  background: #f8fafc;
+}
+
+.pengurus-table th {
+  padding: 15px 18px;
+  color: #64748b;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .5px;
+  white-space: nowrap;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.pengurus-table td {
+  padding: 16px 18px;
+  color: #475569;
+  font-size: 13px;
+  border-bottom: 1px solid #f1f5f9;
+  vertical-align: middle;
+}
+
+.pengurus-table tbody tr {
+  transition: background .2s ease;
+}
+
+.pengurus-table tbody tr:hover {
+  background: #f8fafc;
+}
+
+.pengurus-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.pengurus-number {
+  color: #94a3b8;
+  font-weight: 600;
+}
+
+.pengurus-name {
+  color: #0f172a;
+  font-weight: 650;
+}
+
+.pengurus-email {
+  color: #64748b;
+}
+
+.pengurus-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 20px;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.pengurus-status::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.pengurus-status.is-active {
+  color: #0f766e;
+  background: #ccfbf1;
+}
+
+.pengurus-status.is-inactive {
+  color: #b45309;
+  background: #fef3c7;
+}
+
+.pengurus-action {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.btn-edit-pengurus {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border: 1px solid #99f6e4;
+  border-radius: 8px;
+  background: #f0fdfa;
+  color: #0f766e;
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+  transition: .2s ease;
+}
+
+.btn-edit-pengurus:hover {
+  background: #ccfbf1;
+  border-color: #5eead4;
+}
+
+.pengurus-empty {
+  padding: 45px 20px;
+  text-align: center;
+}
+
+.pengurus-empty-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 52px;
+  height: 52px;
+  margin: 0 auto 14px;
+  border-radius: 16px;
+  background: #f0fdfa;
+  color: #0f766e;
+  font-size: 24px;
+}
+
+.pengurus-empty h4 {
+  margin: 0 0 7px;
+  color: #334155;
+  font-size: 14px;
+}
+
+.pengurus-empty p {
+  margin: 0;
+  color: #94a3b8;
+  font-size: 12px;
+}
+
+@media (max-width: 600px) {
+  .pengurus-panel .section-head {
+    padding: 16px;
+  }
+
+  .pengurus-table th,
+  .pengurus-table td {
+    padding: 13px 14px;
+  }
+}
+
+.btn-delete-pengurus {
+  border: none;
+  background: #fee2e2;
+  color: #dc2626;
+  padding: 8px 12px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: 0.2s;
+}
+
+.btn-delete-pengurus:hover {
+  background: #fecaca;
+}
+
+.visit-action {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.btn-edit-visit,
+.btn-delete-visit {
+  border: none;
+  padding: 8px 11px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.btn-edit-visit {
+  background: #ccfbf1;
+  color: #0f766e;
+}
+
+.btn-delete-visit {
+  background: #fee2e2;
+  color: #dc2626;
+}
+
+.btn-edit-visit:hover {
+  background: #99f6e4;
+}
+
+.btn-delete-visit:hover {
+  background: #fecaca;
+}
+
+.welcome-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.btn-export-icon {
+  width: 32px;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #0f766e;
+  color: white;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: 0.2s ease;
+}
+
+.btn-export-icon:hover {
+  background: #115e59;
+  transform: translateY(-1px);
+}
+
+.btn-export-icon svg {
+  display: block;
+  width: 15px;
+  height: 15px;
+}
+
+/* ==========================================
+   KEUANGAN WARGA - LAYOUT UTAMA
+========================================== */
+
+.warga-payment-section {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  width: 100%;
+  min-width: 0;
+  margin-top: 24px;
+  box-sizing: border-box;
+}
+
+/* ==========================================
+   JUDUL DAN PILIHAN BULAN
+========================================== */
+
+.warga-section-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  margin-bottom: 0;
+}
+
+.warga-section-heading h3 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.warga-section-heading p {
+  margin: 5px 0 0;
+  color: #64748b;
+  font-size: 12px;
+}
+
+.warga-month-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.warga-month-label {
+  padding: 7px 11px;
+  background: #f0fdfa;
+  color: #0f766e;
+  border-radius: 8px;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* Tombol informasi mengikuti tombol export */
+
+.warga-month-actions .btn-export-icon {
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+}
+
+/* ==========================================
+   GRID KARTU PEMBAYARAN
+========================================== */
+
+.warga-payment-grid,
+.warga-payment-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+  width: 100%;
+  min-width: 0;
+  align-items: stretch;
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+/* Ukuran kartu */
+
+.warga-payment-grid > .warga-payment-card,
+.warga-payment-grid > .warga-payment-card-wrapper,
+.warga-payment-cards > .stat-card,
+.warga-payment-cards > .payment-card-wrapper {
+  width: 100%;
+  min-width: 0;
+  height: 135px;
+  box-sizing: border-box;
+}
+
+/* Tampilan kartu */
+
+.warga-payment-card,
+.warga-payment-cards > .stat-card {
+  padding: 18px;
+  border: 1px solid #e2e8f0;
+  border-radius: 13px;
+  background: #fff;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+}
+
+/* Wrapper kartu ketiga */
+
+.warga-payment-card-wrapper,
+.payment-card-wrapper {
+  position: relative;
+  min-width: 0;
+}
+
+/* Isi bagian atas kartu */
+
+.warga-payment-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: #64748b;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.warga-payment-icon {
+  color: #0f766e;
+  font-size: 17px;
+}
+
+/* Nominal pembayaran */
+
+.warga-payment-value {
+  margin-top: 18px;
+  color: #1e293b;
+  font-size: 23px;
+  font-weight: 700;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+/* Status pembayaran */
+
+.warga-payment-status {
+  display: inline-block;
+  margin-top: 7px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.warga-payment-status.warning {
+  color: #d97706;
+}
+
+.warga-payment-status.success {
+  color: #059669;
+}
+
+/* ==========================================
+   POPUP INFORMASI TAGIHAN
+========================================== */
+
+.rukun-info-overlay[hidden],
+#infoTagihanPanel[hidden] {
+  display: none !important;
+}
+
+.rukun-info-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 99999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(15, 23, 42, 0.5);
+  backdrop-filter: blur(3px);
+}
+
+.rukun-info-card {
+  width: 100%;
+  max-width: 390px;
+  max-height: 85vh;
+  overflow-y: auto;
+  padding: 21px;
+  box-sizing: border-box;
+  border-radius: 15px;
+  background: #fff;
+  box-shadow: 0 15px 45px rgba(15, 23, 42, 0.2);
+}
+
+.rukun-info-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.rukun-info-header > div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.rukun-info-header h3 {
+  margin: 0;
+  color: #1e293b;
+  font-size: 16px;
+}
+
+.rukun-info-heading-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background: #ccfbf1;
+  color: #0f766e;
+}
+
+.rukun-info-close {
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 8px;
+  background: #f1f5f9;
+  font-size: 21px;
+  cursor: pointer;
+}
+
+.rukun-info-description {
+  margin: 13px 0 16px;
+  color: #64748b;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.rukun-info-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px;
+  margin-bottom: 12px;
+  border-radius: 9px;
+  background: #f8fafc;
+  font-size: 12px;
+}
+
+/* Rincian tagihan */
+
+.rukun-info-row,
+.info-tagihan-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 0;
+  border-bottom: 1px solid #e2e8f0;
+  font-size: 12px;
+}
+
+.rukun-info-row:last-child,
+.info-tagihan-item:last-child {
+  border-bottom: none;
+}
+
+.rukun-info-row span,
+.info-tagihan-item span {
+  color: #64748b;
+}
+
+.rukun-info-row strong,
+.info-tagihan-item strong {
+  color: #1e293b;
+  text-align: right;
+}
+
+.info-tagihan-list {
+  display: grid;
+  gap: 0;
+}
+
+.rukun-info-footer {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 18px;
+}
+
+/* ==========================================
+   RIWAYAT PEMBAYARAN
+========================================== */
+
+.warga-payment-history,
+.warga-payment-section > .panel {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 18px;
+  box-sizing: border-box;
+  border-radius: 13px;
+}
+
+.warga-payment-history .section-head h3 {
+  font-size: 14px;
+}
+
+.warga-payment-total {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding-top: 14px;
+  margin-top: 12px;
+  border-top: 1px solid #e2e8f0;
+  font-size: 13px;
+}
+
+/* ==========================================
+   RESPONSIVE TABLET
+========================================== */
+
+@media (max-width: 900px) {
+  .warga-payment-grid,
+  .warga-payment-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+  }
+}
+
+/* ==========================================
+   RESPONSIVE HP
+========================================== */
+
+@media (max-width: 600px) {
+  .warga-section-heading {
+    align-items: flex-start;
+    gap: 10px;
+  }
+
+  .warga-section-heading h3 {
+    font-size: 14px;
+  }
+
+  .warga-section-heading p {
+    font-size: 11px;
+  }
+
+  .warga-month-actions {
+    gap: 7px;
+  }
+
+  .warga-month-label {
+    padding: 7px 8px;
+    font-size: 10px;
+  }
+
+  .warga-payment-grid,
+  .warga-payment-cards {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+
+  .warga-payment-grid > .warga-payment-card,
+  .warga-payment-grid > .warga-payment-card-wrapper,
+  .warga-payment-cards > .stat-card,
+  .warga-payment-cards > .payment-card-wrapper {
+    height: 125px;
+  }
+
+  .warga-payment-value {
+    font-size: 21px;
+  }
+
+  .rukun-info-card {
+    padding: 18px;
+  }
+
+  .rukun-info-row,
+  .info-tagihan-item {
+    align-items: flex-start;
+  }
+}
+
+
+
+
