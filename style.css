@@ -1,10 +1,32 @@
 :root{--teal:#0f766e;--teal-dark:#115e59;--mint:#ccfbf1;--bg:#f8fafc;--surface:#fff;--text:#1e293b;--muted:#64748b;--border:#e2e8f0;--green:#16a34a;--yellow:#f59e0b;--red:#dc2626;--shadow:0 8px 28px rgba(15,23,42,.06)}
 *{box-sizing:border-box}body{margin:0;font-family:Inter,system-ui,sans-serif;background:var(--bg);color:var(--text)}button,input{font:inherit}button{cursor:pointer}.hidden{display:none!important}
-.login-layout{min-height:100vh;display:grid;grid-template-columns:1.05fr .95fr;background:white}.login-brand{background:linear-gradient(145deg,#0f766e,#134e4a);color:#fff;padding:54px 7vw;display:flex;flex-direction:column;justify-content:space-between;position:relative;overflow:hidden}.login-brand:after{content:"";position:absolute;width:520px;height:520px;border:1px solid rgba(255,255,255,.12);border-radius:50%;right:-180px;bottom:-180px;box-shadow:0 0 0 55px rgba(255,255,255,.035),0 0 0 110px rgba(255,255,255,.025)}.brand-lockup,.sidebar-brand{display:flex;align-items:center;gap:13px;position:relative;z-index:1}.brand-mark{width:48px;height:48px;border-radius:15px;background:#fff;color:var(--teal);display:grid;place-items:center;font-size:25px;font-weight:800}.brand-name{font-weight:800;letter-spacing:2px;font-size:22px}.brand-caption{font-size:9px;letter-spacing:1.5px;opacity:.8;margin-top:3px}.brand-copy{max-width:560px;position:relative;z-index:1}.eyebrow{font-size:10px;font-weight:800;letter-spacing:1.5px;color:#0f766e}.login-brand .eyebrow{color:#99f6e4}.brand-copy h1{font-size:clamp(38px,5vw,62px);line-height:1.13;letter-spacing:-2px;margin:22px 0}.brand-copy h1 em{font-style:normal;color:#99f6e4}.brand-copy p{font-size:16px;line-height:1.8;color:#d1fae5;max-width:440px}.brand-bottom{font-size:12px;color:#ccfbf1;position:relative;z-index:1}.login-side{display:grid;place-items:center;padding:36px}.login-card{width:min(100%,410px)}.login-card h2{font-size:28px;margin:12px 0 8px;letter-spacing:-.8px}.muted{color:var(--muted);font-size:13px;line-height:1.6;margin:0 0 28px}.login-card label{display:block;font-size:12px;font-weight:700;margin:17px 0 8px}.login-card input{width:100%;height:48px;border:1px solid var(--border);border-radius:10px;padding:0 14px;outline:none;background:#fff}.login-card input:focus{border-color:var(--teal);box-shadow:0 0 0 3px #ccfbf1}.btn{border:0;border-radius:10px;padding:13px 17px;font-weight:700;font-size:13px}.btn-primary{background:var(--teal);color:white}.btn-primary:hover{background:var(--teal-dark)}.btn-wide{width:100%;margin-top:24px;display:flex;justify-content:center;gap:12px}.form-error{color:var(--red);font-size:12px;min-height:18px;margin-top:9px}.demo-note{background:#f0fdfa;border:1px solid #ccfbf1;border-radius:10px;padding:12px 14px;font-size:11px;line-height:1.8;color:#475569;margin-top:12px}.demo-note strong{color:var(--teal)}code{background:#e2e8f0;padding:2px 5px;border-radius:4px}.login-footer{text-align:center;color:#94a3b8;font-size:10px;margin-top:28px}.mobile-brand{display:none}
+
+/* Global code styling */
+code{background:#e2e8f0;padding:2px 5px;border-radius:4px}
+
 .app-shell{min-height:100vh}.sidebar{width:250px;background:#fff;border-right:1px solid var(--border);position:fixed;inset:0 auto 0 0;display:flex;flex-direction:column;padding:25px 17px;z-index:5}.sidebar-brand{padding:0 8px 26px}.brand-mark.small{width:38px;height:38px;border-radius:12px;background:var(--teal);color:white;font-size:20px}.sidebar-brand strong{display:block;font-size:16px;letter-spacing:1.5px}.sidebar-brand small{display:block;font-size:8px;letter-spacing:1px;color:var(--muted);margin-top:3px}.role-chip{background:#f0fdfa;color:var(--teal);border-radius:7px;padding:9px 11px;font-size:9px;font-weight:800;letter-spacing:1px;margin-bottom:18px}.side-nav{display:flex;flex-direction:column;gap:5px;overflow:auto}.nav-item{border:0;background:transparent;color:#64748b;text-align:left;padding:12px 13px;border-radius:9px;font-size:12px;font-weight:600;display:flex;align-items:center;gap:12px}.nav-item:hover{background:#f8fafc;color:var(--teal)}.nav-item.active{background:#ccfbf1;color:#0f766e}.nav-icon{width:18px;text-align:center;font-size:15px}.sidebar-bottom{margin-top:auto;border-top:1px solid var(--border);padding:17px 4px 0;display:flex;align-items:center;gap:9px}.mini-avatar{width:34px;height:34px;border-radius:50%;background:#ccfbf1;color:var(--teal);display:grid;place-items:center;font-size:12px;font-weight:800;flex-shrink:0}.user-mini{min-width:0;flex:1}.user-mini strong,.user-mini small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.user-mini strong{font-size:11px}.user-mini small{font-size:9px;color:var(--muted);margin-top:3px}.logout-icon{border:0;background:none;color:#64748b;font-size:20px}.main-area{margin-left:250px;min-height:100vh;display:flex;flex-direction:column}.topbar{height:76px;background:#fff;border-bottom:1px solid var(--border);display:flex;align-items:center;padding:0 32px;gap:14px;position:sticky;top:0;z-index:3}.topbar-title{font-size:16px;font-weight:800}.topbar-date{font-size:10px;color:var(--muted);margin-top:4px}.topbar-right{margin-left:auto;display:flex;align-items:center;gap:9px;font-size:11px;font-weight:600}.online-dot{width:7px;height:7px;border-radius:50%;background:#22c55e}.menu-toggle{display:none;border:0;background:none;font-size:20px}.content{padding:30px 32px;flex:1;max-width:1500px;width:100%;margin:0 auto}.app-footer{padding:16px 32px;color:#94a3b8;font-size:10px;border-top:1px solid var(--border)}.welcome-row{display:flex;align-items:flex-start;justify-content:space-between;gap:15px;margin-bottom:24px}.welcome-row h1{font-size:23px;margin:0 0 7px;letter-spacing:-.7px}.welcome-row p{margin:0;color:var(--muted);font-size:12px}.date-pill{background:#fff;border:1px solid var(--border);border-radius:9px;padding:10px 13px;font-size:10px;color:var(--muted);white-space:nowrap}.stats-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:15px;margin-bottom:22px}.stat-card,.panel{background:#fff;border:1px solid var(--border);border-radius:14px;padding:18px;box-shadow:0 2px 8px rgba(15,23,42,.02)}.stat-top{display:flex;align-items:center;justify-content:space-between;color:var(--muted);font-size:10px;font-weight:600}.stat-icon{width:34px;height:34px;border-radius:10px;background:#f0fdfa;color:var(--teal);display:grid;place-items:center;font-size:16px}.stat-value{font-size:26px;font-weight:800;letter-spacing:-1px;margin:13px 0 5px}.stat-foot{font-size:10px;color:var(--muted)}.stat-foot strong{color:var(--green)}.two-col{display:grid;grid-template-columns:1.3fr 1fr;gap:16px}.panel h3{font-size:13px;margin:0 0 5px}.panel-sub{font-size:10px;color:var(--muted);margin-bottom:18px}.progress-line{height:9px;background:#e2e8f0;border-radius:20px;overflow:hidden;margin:13px 0 9px}.progress-line span{display:block;height:100%;background:var(--teal);border-radius:20px}.progress-meta{display:flex;justify-content:space-between;font-size:10px;color:var(--muted)}.activity-list{display:flex;flex-direction:column;gap:15px}.activity{display:flex;gap:11px;align-items:flex-start}.activity-dot{width:9px;height:9px;background:#14b8a6;border-radius:50%;margin-top:4px;box-shadow:0 0 0 4px #ccfbf1}.activity strong{font-size:10px;display:block}.activity small{font-size:9px;color:var(--muted);display:block;margin-top:4px}.status{display:inline-flex;padding:5px 8px;border-radius:20px;font-size:9px;font-weight:700}.status.success{background:#dcfce7;color:#166534}.status.warning{background:#fef3c7;color:#92400e}.status.danger{background:#fee2e2;color:#991b1b}.status.neutral{background:#f1f5f9;color:#475569}.section-head{display:flex;align-items:center;justify-content:space-between;margin:26px 0 12px}.section-head h3{font-size:14px;margin:0}.table-wrap{overflow:auto;background:white;border:1px solid var(--border);border-radius:12px}.data-table{border-collapse:collapse;width:100%;min-width:570px;font-size:10px}.data-table th,.data-table td{padding:13px 15px;text-align:left;border-bottom:1px solid #f1f5f9}.data-table th{color:#64748b;background:#f8fafc;font-size:9px;text-transform:uppercase;letter-spacing:.5px}.data-table tr:last-child td{border-bottom:0}.quick-actions{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}.quick-action{border:1px solid var(--border);background:#fff;border-radius:11px;padding:14px;text-align:left;color:var(--text);font-size:11px;font-weight:700}.quick-action span{display:block;font-size:18px;color:var(--teal);margin-bottom:8px}.primary-action{background:var(--teal);color:white;border:0;border-radius:12px;padding:17px;width:100%;font-weight:800;text-align:left}.primary-action small{display:block;font-weight:400;opacity:.8;margin-top:5px}.house-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.house-item{border:1px solid var(--border);border-radius:10px;padding:13px;background:white}.house-item strong{font-size:11px}.house-item small{display:block;color:var(--muted);font-size:9px;margin:5px 0 9px}.finance-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.finance-card{padding:17px;border-radius:12px;background:#fff;border:1px solid var(--border)}.finance-card small{font-size:10px;color:var(--muted)}.finance-card strong{display:block;font-size:20px;margin-top:9px}.empty-state{padding:35px;text-align:center;color:var(--muted);font-size:12px}
 @media(max-width:1050px){.stats-grid{grid-template-columns:repeat(2,1fr)}.two-col{grid-template-columns:1fr}.content{padding:24px}.topbar{padding:0 24px}}
-@media(max-width:700px){.login-layout{grid-template-columns:1fr}.login-brand{display:none}.login-side{padding:24px;background:#f8fafc}.login-card{background:white;padding:26px 22px;border-radius:18px;box-shadow:var(--shadow)}.mobile-brand{display:flex;align-items:center;gap:10px;margin-bottom:28px;color:var(--teal);font-size:18px;letter-spacing:1px}.mobile-brand .brand-mark{background:var(--teal);color:white;width:38px;height:38px}.login-card h2{font-size:24px}.sidebar{transform:translateX(-100%);transition:.25s;box-shadow:var(--shadow)}.sidebar.open{transform:translateX(0)}.main-area{margin-left:0}.topbar{height:66px;padding:0 16px}.menu-toggle{display:block}.topbar-user{display:none}.content{padding:22px 16px}.welcome-row{display:block}.date-pill{display:inline-block;margin-top:14px}.stats-grid{gap:10px}.stat-card{padding:14px}.stat-value{font-size:22px}.stat-top{font-size:9px}.house-grid{grid-template-columns:repeat(2,1fr)}.finance-grid{grid-template-columns:1fr}.app-footer{padding:14px 16px}.quick-actions{grid-template-columns:1fr 1fr}}
 
+/* Dashboard responsive layout */
+@media(max-width:700px){
+  .sidebar{transform:translateX(-100%);transition:.25s;box-shadow:var(--shadow)}
+  .sidebar.open{transform:translateX(0)}
+  .main-area{margin-left:0}
+  .topbar{height:66px;padding:0 16px}
+  .menu-toggle{display:block}
+  .topbar-user{display:none}
+  .content{padding:22px 16px}
+  .welcome-row{display:block}
+  .date-pill{display:inline-block;margin-top:14px}
+  .stats-grid{gap:10px}
+  .stat-card{padding:14px}
+  .stat-value{font-size:22px}
+  .stat-top{font-size:9px}
+  .house-grid{grid-template-columns:repeat(2,1fr)}
+  .finance-grid{grid-template-columns:1fr}
+  .app-footer{padding:14px 16px}
+  .quick-actions{grid-template-columns:1fr 1fr}
+}
 
 /* RUKUN Admin enhancement */
 .toolbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:15px}
@@ -1288,5 +1310,1137 @@
 }
 
 
+/* Logo sidebar RUKUN */
+.sidebar-logo {
+  display: block;
+  width: 85px;
+  max-width: 100%;
+  height: 68px;
+  object-fit: contain;
+  margin: 0 auto;
+}
 
+/* Area logo sidebar */
+.sidebar-brand {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 12px;
+  min-height: 65px;
+}
+
+/* Tampilan HP */
+@media (max-width: 768px) {
+  .sidebar-logo {
+    width: 55px;
+    height: 42px;
+  }
+
+  .sidebar-brand {
+    min-height: 55px;
+    padding: 6px 10px;
+  }
+}
+
+
+
+/* =========================================================
+   RUKUN LOGIN & REGISTER — NOSARI NATURE EDITION
+   Scenic forest, birds, river and rice fields. Scoped only
+   to #loginPage so dashboard styles remain independent.
+========================================================= */
+#loginPage.login-layout{
+  --login-forest:#092f2c;
+  --login-teal:#0f766e;
+  --login-mint:#9de2d3;
+  position:relative;
+  isolation:isolate;
+  display:grid;
+  grid-template-columns:minmax(0,1fr) minmax(390px,.82fr);
+  min-height:100vh;
+  min-height:100svh;
+  overflow:hidden;
+  color:#f8fafc;
+  background:
+    linear-gradient(90deg,rgba(4,25,24,.26),rgba(4,25,24,.68)),
+    radial-gradient(ellipse at 17% 12%,rgba(105,174,128,.42),transparent 34%),
+    linear-gradient(160deg,#173e36 0%,#0b3934 48%,#071f20 100%);
+  font-family:Inter,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+}
+
+/* Scenic illustration layer: layered hills, forest, river and paddy terraces */
+#loginPage.login-layout::before{
+  content:"";
+  position:absolute;
+  z-index:-1;
+  inset:0;
+  pointer-events:none;
+  opacity:.96;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1600 1000' preserveAspectRatio='xMidYMid slice'%3E%3Cdefs%3E%3ClinearGradient id='sky' x2='0' y2='1'%3E%3Cstop stop-color='%231c6254'/%3E%3Cstop offset='1' stop-color='%230b2928'/%3E%3C/linearGradient%3E%3ClinearGradient id='river' x2='0' y2='1'%3E%3Cstop stop-color='%2378c8bd'/%3E%3Cstop offset='1' stop-color='%231c7776'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='1600' height='1000' fill='url(%23sky)'/%3E%3Ccircle cx='300' cy='170' r='105' fill='%23c1d9a2' opacity='.13'/%3E%3Cpath d='M0 500 Q220 260 430 430 T850 390 T1250 390 T1600 310 V1000 H0Z' fill='%232b6850'/%3E%3Cpath d='M0 590 Q250 390 510 520 T1000 470 T1600 440 V1000 H0Z' fill='%231b503e'/%3E%3Cpath d='M0 700 Q250 610 500 680 T980 630 T1600 590 V1000 H0Z' fill='%230d3b32'/%3E%3Cg fill='%230a302b'%3E%3Cpath d='M70 680l55-190 55 190z M125 680l65-230 65 230z M220 700l48-175 48 175z M1320 650l60-210 60 210z M1400 670l72-250 72 250z M1500 690l48-180 48 180z'/%3E%3C/g%3E%3Cg fill='%234b8b5b' opacity='.85'%3E%3Cpath d='M0 730 Q260 660 500 750 T1000 710 T1600 680 V1000 H0Z'/%3E%3Cpath d='M0 790 Q230 720 480 800 T950 770 T1600 740' fill='none' stroke='%2393bd79' stroke-width='5' opacity='.6'/%3E%3Cpath d='M0 850 Q250 780 520 860 T1030 820 T1600 790' fill='none' stroke='%23a6c77e' stroke-width='4' opacity='.5'/%3E%3C/g%3E%3Cpath d='M760 1000 Q830 870 730 770 Q650 700 760 620 Q890 550 820 470 Q790 430 860 390 Q1010 450 950 570 Q900 690 1020 770 Q1120 850 1040 1000Z' fill='url(%23river)' opacity='.9'/%3E%3Cg fill='none' stroke='%23d3e9c1' stroke-width='5' opacity='.45'%3E%3Cpath d='M0 770 Q260 690 500 770 M0 820 Q250 745 520 820 M1080 750 Q1320 680 1600 700 M1080 810 Q1330 740 1600 760'/%3E%3C/g%3E%3Cg fill='%23f1f5e9' opacity='.85'%3E%3Cpath d='M1010 180q18-20 36 0q18-20 36 0q-18-8-36 8q-18-16-36-8z M1130 240q13-15 26 0q13-15 26 0q-13-6-26 6q-13-12-26-6z M900 120q11-13 22 0q11-13 22 0q-11-5-22 5q-11-10-22-5z'/%3E%3C/g%3E%3C/svg%3E");
+  background-size:cover;
+  background-position:center;
+}
+#loginPage.login-layout::after{
+  content:"";
+  position:absolute;
+  z-index:-1;
+  inset:0;
+  pointer-events:none;
+  background:linear-gradient(90deg,rgba(4,23,22,.1) 0%,rgba(4,23,22,.2) 42%,rgba(3,17,18,.65) 100%);
+}
+
+/* Left identity / story panel */
+#loginPage .login-brand{
+  display:flex;
+  flex-direction:column;
+  justify-content:space-between;
+  min-width:0;
+  min-height:100vh;
+  padding:clamp(30px,5vw,76px);
+  color:#fff;
+  background:linear-gradient(135deg,rgba(4,37,32,.38),rgba(5,39,34,.08));
+  position:relative;
+  overflow:hidden;
+}
+#loginPage .brand-lockup{
+  display:flex;
+  align-items:center;
+  gap:15px;
+  width:fit-content;
+  position:relative;
+  z-index:2;
+}
+
+#loginPage .brand-identity{display:flex;flex-direction:column;gap:4px}
+#loginPage .brand-name{color:#fff;font-size:clamp(21px,2vw,28px);font-weight:800;letter-spacing:2.5px}
+#loginPage .brand-caption{color:#bceee1;font-size:9px;font-weight:700;letter-spacing:2.2px}
+#loginPage .brand-copy{
+  max-width:650px;
+  margin:70px 0 55px;
+  position:relative;
+  z-index:2;
+  text-shadow:0 2px 18px rgba(0,0,0,.2);
+}
+#loginPage .brand-copy .eyebrow{color:#b8f0df;font-size:10px;font-weight:800;letter-spacing:2px; text-transform:uppercase; text-align:center}
+#loginPage .brand-copy h1{
+  margin:20px 0 17px;
+  color:#fff;
+  font-size:clamp(30px,5.2vw,70px);
+  line-height:1.08;
+  letter-spacing:-2.8px;
+}
+#loginPage .brand-copy h1 em{color:#a9e7d4;font-style:normal}
+#loginPage .brand-copy p{max-width:470px;margin:0;color:rgba(239,250,244,.86);font-size:14px;line-height:1.9}
+#loginPage .brand-bottom{position:relative;z-index:2;color:rgba(224,247,237,.82);font-size:11px;letter-spacing:.35px}
+
+/* Centered glass login card on the darker side */
+#loginPage .login-side{
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  min-width:0;
+  min-height:100vh;
+  padding:clamp(25px,5vw,75px);
+  background:rgba(3,18,19,.2);
+  position:relative;
+  z-index:2;
+  overflow-y:auto;
+}
+#loginPage .auth-panel{width:100%;max-width:410px;margin:auto}
+#loginPage .login-card{
+  width:100%;
+  max-width:none;
+  margin:0;
+  padding:clamp(25px,3vw,38px);
+  color:#f8fafc;
+  background:rgba(8,22,22,.68);
+  border:1px solid rgba(208,239,229,.5);
+  border-radius:17px;
+  box-shadow:0 24px 65px rgba(0,0,0,.3),inset 0 1px 0 rgba(255,255,255,.07);
+  backdrop-filter:blur(18px);
+  -webkit-backdrop-filter:blur(18px);
+}
+#loginPage .mobile-brand{display:none}
+#loginPage .login-card > .eyebrow{display:block;margin-bottom:9px;color:#9de2d3;font-size:12px;font-weight:800;letter-spacing:1.8px;text-align:center;text-transform:uppercase}
+#loginPage .login-card h2{margin:0 0 9px;color:#fff;font-size:10px;line-height:1.2;letter-spacing:-.8px; text-align:center}
+#loginPage .auth-description{margin:0 0 25px;color:rgba(226,239,233,.7);font-size:12px;line-height:1.7}
+#loginPage .form-field{display:flex;flex-direction:column;gap:8px;margin:0 0 17px}
+#loginPage .form-field label,#loginPage .login-card label{margin:0;color:#e6f1ec;font-size:11px;font-weight:600}
+#loginPage .form-field input,#loginPage .login-card input{
+  width:100%;height:46px;padding:0 15px;
+  color:#fff;background:rgba(255,255,255,.14);
+  border:1px solid rgba(255,255,255,.1);border-radius:24px;
+  outline:0;font:inherit;font-size:12px;
+  transition:border-color .2s,box-shadow .2s,background .2s;
+}
+#loginPage .form-field input::placeholder{color:rgba(235,245,240,.48)}
+#loginPage .form-field input:hover{background:rgba(255,255,255,.18)}
+#loginPage .form-field input:focus,#loginPage .login-card input:focus{border-color:#83d5c5;box-shadow:0 0 0 3px rgba(131,213,197,.14);background:rgba(255,255,255,.19)}
+#loginPage .form-field input:-webkit-autofill,#loginPage .form-field input:-webkit-autofill:hover,#loginPage .form-field input:-webkit-autofill:focus{
+  -webkit-text-fill-color:#fff;
+  box-shadow:0 0 0 1000px #24433d inset;
+  transition:background-color 9999s ease-in-out 0s;
+}
+#loginPage .password-wrap{position:relative;width:100%}
+#loginPage .password-wrap input{padding-right:50px}
+#loginPage .password-toggle{
+  position:absolute;top:50%;right:9px;transform:translateY(-50%);
+  display:grid;place-items:center;width:34px;height:34px;padding:0;
+  color:#d2e7df;background:transparent;border:0;border-radius:50%;cursor:pointer;
+}
+#loginPage .password-toggle:hover{color:#fff;background:rgba(255,255,255,.12)}
+#loginPage .password-toggle .eye-icon{width:18px;height:18px}
+#loginPage .forgot-password-row{display:flex;justify-content:flex-end;margin:0 0 15px}
+#loginPage .forgot-password-row a{color:#c5eee2;font-size:11px;font-weight:600;text-decoration:underline;text-underline-offset:3px}
+#loginPage .forgot-password-row a:hover{color:#fff}
+#loginPage .form-error{min-height:0;margin:0 0 10px;color:#ffb4ae;font-size:11px;line-height:1.5}
+#loginPage .btn-primary{
+  display:flex;align-items:center;justify-content:center;gap:10px;
+  width:auto;min-width:125px;min-height:43px;margin:24px auto 20px;padding:0 25px;
+  color:#fff;background:linear-gradient(135deg,#398f83,#59b8a8);
+  border:0;border-radius:24px;font-size:12px;font-weight:700;
+  box-shadow:0 8px 24px rgba(38,143,126,.25);transition:transform .2s,filter .2s,box-shadow .2s;
+}
+#loginPage .btn-primary:hover{filter:brightness(1.1);transform:translateY(-2px);box-shadow:0 12px 27px rgba(38,143,126,.32)}
+#loginPage .btn-primary:active{transform:translateY(0)}
+#loginPage .btn-wide span{font-size:16px;line-height:1}
+#loginPage .login-footer{margin-top:18px;padding-top:14px;border-top:1px solid rgba(255,255,255,.12);color:rgba(221,237,230,.5);font-size:9px;text-align:center}
+#loginPage .register-link{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:5px;margin-top:19px;color:rgba(235,245,240,.8);font-size:11px;text-align:center}
+#loginPage .register-link button{padding:0;color:#b6eadc;background:transparent;border:0;font:inherit;font-weight:700;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+#loginPage .register-link button:hover{color:#fff}
+#loginPage .register-notice{margin:14px 0;padding:12px 13px;color:#dcefe8;background:rgba(103,190,166,.12);border:1px solid rgba(151,222,200,.22);border-radius:10px;font-size:11px;line-height:1.6}
+#loginPage .register-notice strong{display:block;margin-bottom:4px;color:#b6eadc}
+#loginPage .register-notice p{margin:0}
+
+
+/* =====================================================
+   RUKUN - BUTTON STYLE APLIKASI
+   ===================================================== */
+
+/* TOMBOL UTAMA */
+#app .btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+
+  width: auto;
+  min-width: 110px;
+  min-height: 42px;
+  padding: 0 18px;
+
+  color: #ffffff !important;
+  background: linear-gradient(135deg, #398f83, #59b8a8) !important;
+
+  border: 0 !important;
+  border-radius: 10px;
+
+  font-family: 'Inter', sans-serif;
+  font-size: 13px;
+  font-weight: 700;
+
+  box-shadow: 0 5px 15px rgba(38, 143, 126, 0.16);
+  cursor: pointer;
+
+  transition: transform .2s, filter .2s, box-shadow .2s;
+}
+
+#app .btn-primary:hover {
+  filter: brightness(1.08);
+  transform: translateY(-2px);
+  box-shadow: 0 8px 20px rgba(38, 143, 126, 0.25);
+}
+
+#app .btn-primary:active {
+  transform: translateY(0);
+}
+
+
+/* =========================================
+   RUKUN - MODAL BUTTON
+========================================= */
+
+/* TOMBOL BATAL */
+#dataForm .modal-actions button.btn-secondary {
+  appearance: none !important;
+  -webkit-appearance: none !important;
+
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+
+  min-width: 90px;
+  min-height: 42px !important;
+  padding: 0 18px !important;
+
+  color: #475569 !important;
+  background: #f1f5f9 !important;
+
+  border: 1px solid #e2e8f0 !important;
+  border-radius: 10px !important;
+
+  font-family: 'Inter', sans-serif !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+
+  box-shadow: none !important;
+  cursor: pointer;
+
+  transition: all .2s ease;
+}
+
+#dataForm .modal-actions button.btn-secondary:hover {
+  color: #334155 !important;
+  background: #e2e8f0 !important;
+  border-color: #cbd5e1 !important;
+}
+
+#dataForm .modal-actions button.btn-secondary:active {
+  transform: scale(.98);
+}
+
+/* TOMBOL SIMPAN */
+#dataForm .modal-actions button.btn-primary {
+  appearance: none !important;
+
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+
+  min-width: 100px;
+  min-height: 42px !important;
+  padding: 0 20px !important;
+
+  color: #ffffff !important;
+  background: linear-gradient(135deg, #398f83, #59b8a8) !important;
+
+  border: 0 !important;
+  border-radius: 10px !important;
+
+  font-family: 'Inter', sans-serif !important;
+  font-size: 13px !important;
+  font-weight: 700 !important;
+
+  cursor: pointer;
+  transition: all .2s ease;
+}
+
+#dataForm .modal-actions button.btn-primary:hover {
+  filter: brightness(1.08);
+  transform: translateY(-2px);
+}
+
+/* POSISI TOMBOL MODAL */
+#dataForm .modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 10px;
+  margin-top: 22px;
+}
+
+/* TOMBOL HAPUS */
+#app .btn-danger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  padding: 0 13px;
+
+  color: #b91c1c !important;
+  background: #fee2e2 !important;
+
+  border: 1px solid #fecaca !important;
+  border-radius: 9px;
+
+  font-family: 'Inter', sans-serif;
+  font-size: 12px;
+  font-weight: 600;
+
+  cursor: pointer;
+  transition: .2s ease;
+}
+
+#app .btn-danger:hover {
+  background: #fecaca !important;
+}
+
+
+/* AKSI REKAP JIMPITAN */
+.visit-action {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  white-space: nowrap;
+}
+
+.btn-edit-visit,
+.btn-delete-visit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 8px 11px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all .2s ease;
+}
+
+.btn-edit-visit {
+  color: #0f766e;
+  background: #ccfbf1;
+  border: 1px solid #99f6e4;
+}
+
+.btn-edit-visit:hover {
+  background: #99f6e4;
+  transform: translateY(-1px);
+}
+
+.btn-delete-visit {
+  color: #dc2626;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+}
+
+.btn-delete-visit:hover {
+  background: #fee2e2;
+  transform: translateY(-1px);
+}
+
+/* TOMBOL OUTLINE */
+#app .btn-outline {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  padding: 0 16px;
+
+  color: #0f766e !important;
+  background: #ffffff !important;
+
+  border: 1px solid #0f766e !important;
+  border-radius: 9px;
+
+  font-family: 'Inter', sans-serif;
+  font-size: 13px;
+  font-weight: 600;
+
+  cursor: pointer;
+}
+
+#app .btn-outline:hover {
+  background: #f0fdfa !important;
+}
+
+/* TOMBOL NONAKTIF */
+#app .btn:disabled {
+  opacity: .5;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
+}
+
+/* UKURAN TOMBOL KECIL */
+#app .btn-sm {
+  min-height: 34px;
+  padding: 0 12px;
+  font-size: 12px;
+}
+
+/* TOMBOL LEBAR */
+#app .btn-wide {
+  width: 100%;
+}
+
+/* Responsive login and registration */
+@media(max-width:900px){
+  #loginPage.login-layout{grid-template-columns:1fr;min-height:100vh;min-height:100svh}
+  #loginPage .login-brand{min-height:0;padding:25px 28px 10px;background:transparent}
+  #loginPage .brand-lockup{gap:11px}
+  #loginPage .brand-logo{width:48px;height:48px}
+  #loginPage .brand-copy{margin:35px 0 15px}
+  #loginPage .brand-copy h1{font-size:clamp(30px,6vw,46px);margin:12px 0}
+  #loginPage .brand-copy p{font-size:12px;line-height:1.6}
+  #loginPage .brand-bottom{display:none}
+  #loginPage .login-side{min-height:0;padding:18px 22px 35px;background:transparent}
+  #loginPage .auth-panel{max-width:430px}
+}
+@media(max-width:520px){
+  #loginPage.login-layout::before{background-position:center;background-size:auto 100%}
+  #loginPage .login-brand{padding:22px 22px 5px}
+  #loginPage .brand-logo{width:43px;height:43px}
+  #loginPage .brand-name{font-size:20px}
+  #loginPage .brand-copy{margin:25px 0 10px}
+  #loginPage .brand-copy .eyebrow{font-size:8px;letter-spacing:1.3px}
+  #loginPage .brand-copy h1{font-size:32px;letter-spacing:-1.2px}
+  #loginPage .brand-copy p{max-width:340px;font-size:11px}
+  #loginPage .login-side{padding:15px 16px 28px}
+  #loginPage .login-card{padding:25px 21px;border-radius:14px}
+  #loginPage .login-card h2{font-size:24px}
+}
+@media(prefers-reduced-motion:reduce){
+  #loginPage *,#loginPage *::before,#loginPage *::after{scroll-behavior:auto!important;transition:none!important;animation:none!important}
+}
+
+/* =========================================================
+   RUKUN LOGIN — COMPACT VIEWPORT + LOGO POSITION TUNING
+   Overrides khusus login; dashboard tidak terpengaruh.
+========================================================= */
+#loginPage.login-layout{
+  min-height:100vh;
+  min-height:100svh;
+  height:100vh;
+  height:100svh;
+  overflow:hidden;
+  grid-template-columns:minmax(0,1fr) minmax(350px,.78fr);
+}
+#loginPage .login-brand{
+  min-height:0;
+  padding:clamp(22px,3.2vw,46px) clamp(28px,4.2vw,62px);
+}
+
+#loginPage .brand-copy{
+  margin:28px 0 24px;
+}
+#loginPage .brand-copy h1{
+  margin:14px 0 12px;
+  font-size:clamp(34px,4.2vw,58px);
+  line-height:1.08;
+}
+#loginPage .brand-copy p{
+  font-size:13px;
+  line-height:1.65;
+}
+#loginPage .login-side{
+  min-height:0;
+  padding:20px clamp(20px,3.5vw,48px);
+  overflow-y:auto;
+  scrollbar-width:thin;
+}
+#loginPage .auth-panel{max-width:380px}
+#loginPage .login-card{
+  padding:clamp(21px,2.2vw,29px);
+  border-radius:15px;
+}
+#loginPage .login-card h2{font-size:clamp(22px,2vw,27px)}
+#loginPage .auth-description{margin-bottom:17px;line-height:1.55}
+#loginPage .form-field{gap:6px;margin-bottom:12px}
+#loginPage .form-field input{height:42px}
+#loginPage .forgot-password-row{margin-bottom:10px}
+#loginPage .btn-primary{min-height:40px;margin:17px auto 14px}
+#loginPage .login-footer{margin-top:13px;padding-top:11px}
+#loginPage .register-link{margin-top:13px}
+
+/* Laptop dengan tinggi layar terbatas */
+@media (min-width:901px) and (max-height:760px){
+  #loginPage .login-brand{padding-top:20px;padding-bottom:20px}
+  #loginPage .brand-logo{width:140px;height:100px; position:relative;top:-15px; left:116px}
+  #loginPage .brand-copy{margin:14px 0}
+  #loginPage .brand-copy h1{font-size:clamp(30px,3.5vw,46px);margin:10px 0}
+  #loginPage .brand-copy p{font-size:12px;line-height:1.5}
+  #loginPage .login-card{padding:19px 24px}
+  #loginPage .auth-description{margin-bottom:12px}
+  #loginPage .form-field{margin-bottom:9px}
+  #loginPage .form-field input{height:39px}
+  #loginPage .btn-primary{margin:13px auto 10px}
+  #loginPage .login-footer{margin-top:9px;padding-top:9px}
+  #loginPage .register-link{margin-top:9px}
+}
+
+/* Tablet dan ponsel: susunan satu kolom dibuat lebih padat */
+@media (max-width:900px){
+  #loginPage.login-layout{
+    display:flex;
+    flex-direction:column;
+    height:100svh;
+    min-height:100svh;
+    overflow-y:auto;
+  }
+  #loginPage .login-brand{
+    flex:0 0 auto;
+    min-height:0;
+    padding:16px 24px 4px;
+  }
+  #loginPage .brand-logo{width:42px;height:42px}
+  #loginPage .brand-copy{margin:12px 0 8px}
+  #loginPage .brand-copy h1{font-size:clamp(25px,5vw,36px);margin:7px 0}
+  #loginPage .brand-copy p{font-size:11px;line-height:1.45}
+  #loginPage .login-side{
+    flex:1 0 auto;
+    min-height:0;
+    padding:10px 20px 18px;
+    overflow:visible;
+  }
+  #loginPage .auth-panel{max-width:390px}
+  #loginPage .login-card{padding:20px 23px}
+  #loginPage .auth-description{margin-bottom:13px}
+  #loginPage .form-field{margin-bottom:10px}
+  #loginPage .form-field input{height:40px}
+  #loginPage .btn-primary{margin:14px auto 11px}
+  #loginPage .login-footer{margin-top:10px;padding-top:9px}
+  #loginPage .register-link{margin-top:10px}
+}
+@media (max-width:520px){
+  #loginPage .login-brand{padding:12px 18px 2px}
+  #loginPage .brand-copy{margin:8px 0 5px}
+  #loginPage .brand-copy h1{font-size:27px}
+  #loginPage .brand-copy p{font-size:10px}
+  #loginPage .login-side{padding:8px 14px 14px}
+  #loginPage .login-card{padding:18px 18px;border-radius:13px}
+}
+
+
+/* =====================================================
+   RUKUN - SIDEBAR MODERN & COLLAPSIBLE
+   ===================================================== */
+
+/* LAYOUT UTAMA */
+#app.app-shell {
+  display: flex;
+  align-items: stretch;
+  gap: 0;
+  min-height: 100vh;
+  width: 100%;
+}
+
+/* =====================================================
+   SIDEBAR UTAMA
+   ===================================================== */
+
+#app .sidebar {
+  position: sticky;
+  top: 0;
+  align-self: flex-start;
+
+  display: flex;
+  flex-direction: column;
+
+  flex: 0 0 260px;
+  width: 260px;
+  min-width: 260px;
+  height: 100vh;
+
+  overflow-x: hidden;
+  overflow-y: auto;
+
+  background:
+    radial-gradient(
+      circle at 15% 8%,
+      rgba(45, 125, 116, 0.28),
+      transparent 38%
+    ),
+    linear-gradient(
+      145deg,
+      #202b29 0%,
+      #151e1c 55%,
+      #101715 100%
+    ) !important;
+
+  border-right: 1px solid rgba(148, 210, 199, 0.18);
+  box-shadow: 8px 0 30px rgba(0, 0, 0, 0.12);
+
+  transition:
+    width 0.3s ease,
+    min-width 0.3s ease,
+    flex-basis 0.3s ease;
+}
+
+/* SCROLLBAR SIDEBAR */
+#app .sidebar::-webkit-scrollbar {
+  width: 4px;
+}
+
+#app .sidebar::-webkit-scrollbar-thumb {
+  background: rgba(167, 231, 220, 0.25);
+  border-radius: 10px;
+}
+
+/* =====================================================
+   LOGO SIDEBAR
+   ===================================================== */
+
+#app .sidebar-brand {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px 14px 12px;
+  transition: padding 0.3s ease;
+}
+
+#app .sidebar-logo {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  object-fit: contain;
+  transition:
+    max-width 0.3s ease,
+    transform 0.3s ease;
+}
+
+/* =====================================================
+   ROLE DAN TOMBOL TOGGLE
+   ===================================================== */
+
+#app .sidebar-role-row {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: space-between;
+
+  gap: 8px;
+  width: calc(100% - 24px);
+  margin: 14px 12px;
+
+  transition: margin 0.3s ease;
+}
+
+/* LABEL ROLE */
+#app .sidebar-role-row .role-chip {
+  display: flex !important;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+
+  min-width: 0;
+  margin: 0 !important;
+  padding: 10px 8px;
+
+  color: #a7e7dc;
+  background: rgba(91, 183, 174, 0.13);
+  border: 1px solid rgba(91, 183, 174, 0.25);
+  border-radius: 9px;
+
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.7px;
+  white-space: nowrap;
+}
+
+/* TOMBOL TOGGLE */
+#app .sidebar-role-row .menu-toggle {
+  display: flex !important;
+  flex: 0 0 36px;
+  align-items: center;
+  justify-content: center;
+
+  width: 36px;
+  height: 36px;
+  padding: 0;
+
+  color: #a7e7dc;
+  background: rgba(91, 183, 174, 0.15);
+  border: 1px solid rgba(91, 183, 174, 0.3);
+  border-radius: 8px;
+
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: -2px;
+
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+#app .sidebar-role-row .menu-toggle:hover {
+  color: #ffffff;
+  background: #0f766e;
+  border-color: #0f766e;
+}
+
+#app .sidebar-role-row .menu-toggle:focus-visible {
+  outline: 2px solid #99f6e4;
+  outline-offset: 3px;
+}
+
+/* =====================================================
+   NAVIGASI SIDEBAR
+   ===================================================== */
+
+#app .side-nav {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 7px;
+
+  width: 100%;
+  padding: 8px 12px 18px;
+}
+
+/* ITEM MENU */
+#app .nav-item {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+
+  gap: 13px;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 14px;
+
+  border: 1px solid transparent;
+  border-radius: 10px;
+
+  background: transparent;
+  color: rgba(255, 255, 255, 0.85);
+
+  text-align: left;
+  font-size: 13px;
+  font-weight: 500;
+
+  cursor: pointer;
+
+  transition:
+    background 0.2s ease,
+    color 0.2s ease,
+    border-color 0.2s ease;
+}
+
+#app .nav-item:hover {
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+}
+
+/* MENU AKTIF */
+#app .nav-item.active {
+  background: #ccfbf1;
+  border-color: rgba(204, 251, 241, 0.5);
+  color: #115e59;
+  font-weight: 700;
+}
+
+#app .nav-item.active:hover {
+  background: #b5f5e9;
+}
+
+/* IKON MENU */
+#app .nav-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  flex: 0 0 24px;
+  width: 24px;
+
+  font-size: 18px;
+  line-height: 1;
+}
+
+/* TEKS MENU */
+#app .nav-label {
+  display: block;
+  flex: 1;
+  min-width: 0;
+
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+
+  opacity: 1;
+  transition: opacity 0.2s ease;
+}
+
+/* =====================================================
+   BAGIAN BAWAH SIDEBAR
+   ===================================================== */
+
+#app .sidebar-bottom {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+
+  margin-top: auto;
+  padding: 16px 14px;
+
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+/* AVATAR */
+#app .mini-avatar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  flex: 0 0 38px;
+  width: 38px;
+  height: 38px;
+
+  border-radius: 50%;
+  background: #0f766e;
+  color: #ffffff;
+
+  font-size: 15px;
+  font-weight: 800;
+}
+
+/* INFORMASI PENGGUNA */
+#app .user-mini {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+}
+
+#app .user-mini strong {
+  color: #ffffff;
+  font-size: 12px;
+
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#app .user-mini small {
+  color: #a7bdb8;
+  font-size: 10px;
+
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* =====================================================
+   KONDISI SIDEBAR DILIPAT
+   ===================================================== */
+
+#app.sidebar-collapsed .sidebar {
+  flex: 0 0 76px !important;
+  width: 76px !important;
+  min-width: 76px !important;
+
+  background:
+    radial-gradient(
+      circle at 50% 5%,
+      rgba(45, 125, 116, 0.22),
+      transparent 40%
+    ),
+    linear-gradient(
+      145deg,
+      #202b29,
+      #101715
+    ) !important;
+}
+
+/* LOGO KECIL */
+#app.sidebar-collapsed .sidebar-brand {
+  padding: 20px 8px 12px;
+}
+
+#app.sidebar-collapsed .sidebar-logo {
+  max-width: 48px;
+  object-fit: contain;
+}
+
+/* BARIS TOGGLE */
+#app.sidebar-collapsed .sidebar-role-row {
+  justify-content: center;
+  width: 100%;
+  margin: 14px 0;
+}
+
+/* HILANGKAN ROLE */
+#app.sidebar-collapsed .sidebar-role-row .role-chip {
+  display: none !important;
+}
+
+/* TOMBOL TETAP TERLIHAT */
+#app.sidebar-collapsed .sidebar-role-row .menu-toggle {
+  flex: 0 0 38px;
+  width: 38px;
+  height: 38px;
+}
+
+/* NAVIGASI DI TENGAH */
+#app.sidebar-collapsed .side-nav {
+  align-items: center;
+  padding-right: 8px;
+  padding-left: 8px;
+}
+
+#app.sidebar-collapsed .nav-item {
+  justify-content: center;
+  gap: 0;
+
+  width: 44px;
+  min-height: 44px;
+  padding: 10px 0;
+}
+
+/* SEMBUNYIKAN TEKS MENU */
+#app.sidebar-collapsed .nav-label {
+  display: none !important;
+}
+
+/* IKON TETAP TERLIHAT */
+#app.sidebar-collapsed .nav-icon {
+  flex: 0 0 24px;
+  width: 24px;
+  margin: 0;
+}
+
+/* SEMBUNYIKAN INFORMASI PENGGUNA */
+#app.sidebar-collapsed .user-mini {
+  display: none !important;
+}
+
+/* AVATAR DI TENGAH */
+#app.sidebar-collapsed .sidebar-bottom {
+  justify-content: center;
+  padding: 16px 0;
+}
+
+/* =====================================================
+   AREA KONTEN UTAMA
+   ===================================================== */
+
+#app .main-area {
+  flex: 1 1 auto;
+  width: 0;
+  min-width: 0;
+  margin: 0;
+
+  transition:
+    width 0.3s ease,
+    flex-basis 0.3s ease;
+}
+
+/* =====================================================
+   VISIBILITAS APLIKASI
+   ===================================================== */
+
+#app.hidden {
+  display: none !important;
+}
+
+#app.app-shell:not(.hidden) {
+  display: flex;
+}
+
+/* =====================================================
+   PAGINATION TABEL RUKUN
+   ===================================================== */
+
+.rukun-pagination {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+
+  gap: 12px;
+  flex-wrap: wrap;
+
+  padding: 15px 16px;
+
+  border-top: 1px solid #e2e8f0;
+  background: #ffffff;
+}
+
+.rukun-pagination-info {
+  color: #64748b;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.rukun-pagination-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.rukun-page-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+
+  min-height: 34px;
+  padding: 8px 12px;
+
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+
+  background: #ffffff;
+  color: #0f766e;
+
+  font-size: 12px;
+  font-weight: 600;
+
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.rukun-page-btn:hover:not(:disabled) {
+  background: #ccfbf1;
+  border-color: #0f766e;
+}
+
+.rukun-page-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.rukun-page-number {
+  min-width: 45px;
+
+  color: #334155;
+  font-size: 12px;
+  font-weight: 700;
+  text-align: center;
+}
+
+/* =====================================================
+   RESPONSIVE
+   ===================================================== */
+
+@media (max-width: 768px) {
+  #app .sidebar {
+    flex-basis: 76px;
+    width: 76px;
+    min-width: 76px;
+  }
+
+  #app .sidebar-role-row {
+    justify-content: center;
+    width: 100%;
+    margin: 14px 0;
+  }
+
+  #app .sidebar-role-row .role-chip,
+  #app .nav-label,
+  #app .user-mini {
+    display: none !important;
+  }
+
+  #app .side-nav {
+    align-items: center;
+    padding-right: 8px;
+    padding-left: 8px;
+  }
+
+  #app .nav-item {
+    justify-content: center;
+    width: 44px;
+    padding: 10px 0;
+  }
+
+  #app .sidebar-bottom {
+    justify-content: center;
+    padding: 16px 0;
+  }
+
+  #app.sidebar-collapsed .sidebar {
+    flex-basis: 76px !important;
+    width: 76px !important;
+    min-width: 76px !important;
+  }
+
+  .rukun-pagination {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .rukun-pagination-actions {
+    width: 100%;
+    justify-content: space-between;
+  }
+}
 
