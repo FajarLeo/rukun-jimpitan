@@ -10,8 +10,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="icon" type="image/png" href="logo.png">
 
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=20261220">
 </head>
 
 <body>
@@ -23,12 +24,11 @@
     <section class="login-brand">
 
       <div class="brand-lockup">
-        <div class="brand-mark">R</div>
-
-        <div>
-          <div class="brand-name">RUKUN</div>
-          <div class="brand-caption">JIMPITAN DIGITAL</div>
-        </div>
+        <img
+          src="logo.png"
+          alt="RUKUN - e-Jimpitan Nosari"
+          class="brand-logo"
+        >
       </div>
 
       <div class="brand-copy">
@@ -40,11 +40,6 @@
           Sedikit dari kita,<br>
           <em>besar untuk bersama.</em>
         </h1>
-
-        <p>
-          Kelola jimpitan, pantau kunjungan, dan jaga
-          transparansi kas jimpitan dalam satu tempat.
-        </p>
       </div>
 
       <div class="brand-bottom">
@@ -52,7 +47,6 @@
       </div>
 
     </section>
-
 
     <!-- PANEL KANAN -->
     <section class="login-side">
@@ -63,17 +57,16 @@
         <form id="loginForm" class="login-card">
 
           <div class="mobile-brand">
-            <div class="brand-mark">R</div>
-            <strong>RUKUN</strong>
+            <img
+              src="logo.png"
+              alt="RUKUN - e-Jimpitan Nosari"
+              class="brand-logo-mobile"
+            >
           </div>
 
           <span class="eyebrow">SELAMAT DATANG</span>
 
-          <h2>Masuk ke akun Anda</h2>
-
-          <p class="auth-description">
-            Silakan masuk untuk melanjutkan ke sistem RUKUN.
-          </p>
+          <h2>Sign In</h2>
 
           <div class="form-field">
             <label for="username">Email</label>
@@ -165,8 +158,11 @@
         <form id="registerForm" class="login-card">
 
           <div class="mobile-brand">
-            <div class="brand-mark">R</div>
-            <strong>RUKUN</strong>
+            <img
+              src="logo.png"
+              alt="RUKUN - e-Jimpitan Nosari"
+              class="brand-logo-mobile"
+            >
           </div>
 
           <span class="eyebrow">PENDAFTARAN WARGA</span>
@@ -273,23 +269,35 @@
 
   </main>
 
-
+      
   <!-- ================= APPLICATION ================= -->
   <div id="app" class="app-shell hidden">
 
+    <!-- SIDEBAR -->
     <aside class="sidebar" id="sidebar">
 
       <div class="sidebar-brand">
-        <div class="brand-mark small">R</div>
-
-        <div>
-          <strong>RUKUN</strong>
-          <small>JIMPITAN NOSARI</small>
-        </div>
+        <img
+          src="logo.png"
+          alt="RUKUN - e-Jimpitan Nosari"
+          class="sidebar-logo"
+        >
       </div>
 
-      <div class="role-chip" id="sidebarRole">
-        ADMINISTRATOR
+      <div class="sidebar-role-row">
+        <div class="role-chip" id="sidebarRole">
+          ADMINISTRATOR
+        </div>
+
+        <button
+          id="menuToggle"
+          class="menu-toggle"
+          type="button"
+          aria-label="Lipat sidebar"
+          title="Lipat sidebar"
+        >
+          <<
+        </button>
       </div>
 
       <nav id="sideNav" class="side-nav"></nav>
@@ -303,32 +311,17 @@
           <small id="sideRoleName">Administrator</small>
         </div>
 
-        <button
-          id="logoutBtn"
-          class="logout-icon"
-          title="Keluar"
-        >
-          ↪
-        </button>
-
       </div>
 
     </aside>
 
-
+    <!-- AREA KONTEN UTAMA -->
     <div class="main-area">
 
+      <!-- TOPBAR -->
       <header class="topbar">
 
-        <button
-          id="menuToggle"
-          class="menu-toggle"
-          aria-label="Buka menu"
-        >
-          ☰
-        </button>
-
-        <div>
+        <div class="topbar-left">
           <div class="topbar-title" id="pageTitle">
             Dashboard
           </div>
@@ -337,6 +330,7 @@
         </div>
 
         <div class="topbar-right">
+
           <span class="online-dot"></span>
 
           <span class="topbar-user" id="topUser">
@@ -344,12 +338,37 @@
           </span>
 
           <div class="mini-avatar">R</div>
+      
+          <button
+            id="logoutBtn"
+            class="logout-icon"
+            type="button"
+            title="Keluar"
+            aria-label="Keluar"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              width="21"
+              height="21"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path d="M10 17l5-5-5-5"/>
+              <path d="M15 12H3"/>
+              <path d="M12 3h5a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-5"/>
+            </svg>
+          </button>
         </div>
 
       </header>
 
+      <!-- KONTEN HALAMAN -->
       <main class="content" id="pageContent"></main>
 
+      <!-- FOOTER -->
       <footer class="app-footer">
         RUKUN · Transparan, Terpercaya, Gotong Royong
       </footer>
