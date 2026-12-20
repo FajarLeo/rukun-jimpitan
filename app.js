@@ -346,28 +346,105 @@ async function loadFirebaseData() {
     `;
   }
 
-  function table(headers, rows, emptyText = "Belum ada data.") {
-    const body = rows || `
-      <tr>
-        <td class="table-empty" colspan="${headers.length}">
-          ${esc(emptyText)}
-        </td>
-      </tr>
-    `;
+  // =========================================================
+// TABEL DENGAN PAGINATION OTOMATIS
+// =========================================================
+let tableSequence = 0;
 
-    return `
-      <div class="table-wrap">
-        <table class="data-table">
-          <thead>
-            <tr>
-              ${headers.map((header) => `<th>${esc(header)}</th>`).join("")}
-            </tr>
-          </thead>
-          <tbody>${body}</tbody>
-        </table>
-      </div>
-    `;
-  }
+function table(headers, rows, emptyText = "Belum ada data.") {
+  const rowItems = String(rows || "")
+    .split(/<\/tr>\s*/i)
+    .map(row => row.trim())
+    .filter(row => row.length > 0);
+
+  const total = rowItems.length;
+  const pageSize = 10;
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+
+  const tableId = `rukun-table-${++tableSequence}`;
+
+  const body = total
+    ? rowItems.map((row, index) => {
+        const cleanRow = row
+          .replace(/^<tr[^>]*>/i, "")
+          .replace(/<\/tr>\s*$/i, "");
+
+        return `
+          <tr
+            data-pagination-row="${tableId}"
+            ${index >= pageSize ? 'style="display:none"' : ""}
+          >
+            ${cleanRow}
+          </tr>
+        `;
+      }).join("")
+    : `
+        <tr>
+          <td class="table-empty" colspan="${headers.length}">
+            ${esc(emptyText)}
+          </td>
+        </tr>
+      `;
+
+      const pagination = total > pageSize
+        ? `
+          <div
+            class="rukun-pagination"
+            data-pagination="${tableId}"
+            data-page-size="${pageSize}"
+            data-current-page="1"
+            data-total="${total}"
+          >
+            <span class="rukun-pagination-info">
+              Menampilkan 1–${Math.min(total, pageSize)} dari ${total} data
+            </span>
+
+            <div class="rukun-pagination-actions">
+              <button
+                type="button"
+                class="rukun-page-btn"
+                data-page-direction="-1"
+                disabled
+              >
+                ‹ Sebelumnya
+              </button>
+
+              <span class="rukun-page-number">
+                1 / ${totalPages}
+              </span>
+
+              <button
+                type="button"
+                class="rukun-page-btn"
+                data-page-direction="1"
+              >
+                Berikutnya ›
+              </button>
+            </div>
+          </div>
+        `
+        : "";
+
+      return `
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                ${headers.map(header =>
+                  `<th>${esc(header)}</th>`
+                ).join("")}
+              </tr>
+            </thead>
+
+            <tbody>
+              ${body}
+            </tbody>
+          </table>
+
+          ${pagination}
+        </div>
+      `;
+    }
 
   function emptyPanel(message) {
     return `
@@ -492,8 +569,8 @@ async function loadFirebaseData() {
   );
 })();
   }
-
-  function buildNav() {
+ 
+    function buildNav() {
     const nav = $("sideNav");
     if (!nav || !state.user) return;
 
@@ -503,15 +580,15 @@ async function loadFirebaseData() {
           type="button"
           class="nav-item ${name === state.page ? "active" : ""}"
           data-page="${esc(name)}"
+          title="${esc(name)}"
         >
           <span class="nav-icon">${icon}</span>
-          ${esc(name)}
+          <span class="nav-label">${esc(name)}</span>
         </button>
       `)
       .join("");
   }
 
-  
   // =========================================================
   // ADMIN: DASHBOARD
   // =========================================================
@@ -613,16 +690,16 @@ async function loadFirebaseData() {
         <td>
           <div class="action-group">
             <button
-              class="btn btn-secondary btn-small"
+              class="btn-edit-pengurus"
               data-edit="resident"
               data-id="${esc(resident.id)}"
-            >Edit</button>
+            >✎ Edit</button>
 
             <button
               class="btn btn-danger btn-small"
               data-delete="resident"
               data-id="${esc(resident.id)}"
-            >Hapus</button>
+            >🗑 Hapus</button>
           </div>
         </td>
       </tr>
@@ -693,10 +770,10 @@ function houseRows(items = state.db.houses) {
       <td>${statusPill("Terdaftar", "success")}</td>
       <td>
         <div class="action-group">
-          <button class="btn btn-secondary btn-small"
-            data-edit="house" data-id="${esc(house.id)}">Edit</button>
+          <button class="btn-edit-pengurus"
+            data-edit="house" data-id="${esc(house.id)}">✎ Edit</button>
           <button class="btn btn-danger btn-small"
-            data-delete="house" data-id="${esc(house.id)}">Hapus</button>
+            data-delete="house" data-id="${esc(house.id)}">🗑 Hapus</button>
         </div>
       </td>
     </tr>
@@ -772,10 +849,10 @@ function officerRows(items = state.db.officers) {
       </td>
       <td>
         <div class="action-group">
-          <button class="btn btn-secondary btn-small"
-            data-edit="officer" data-id="${esc(officer.id)}">Edit</button>
+          <button class="btn-edit-pengurus"
+            data-edit="officer" data-id="${esc(officer.id)}">✎ Edit</button>
           <button class="btn btn-danger btn-small"
-            data-delete="officer" data-id="${esc(officer.id)}">Hapus</button>
+            data-delete="officer" data-id="${esc(officer.id)}">🗑 Hapus</button>
         </div>
       </td>
     </tr>
@@ -1164,51 +1241,149 @@ function renderMonitoring() {
   );
 }
 
-
   // =========================================================
   // ADMIN: REKAP JIMPITAN
   // =========================================================
-
   function renderRekap() {
-    const total = state.db.visits.reduce(
+    // Rekap hanya dapat dikelola oleh Admin.
+    if (state.user?.role !== "admin") {
+      return shell(
+        "Rekap Jimpitan",
+        "Akses hanya tersedia untuk Admin.",
+        `<div class="panel">Akses ditolak.</div>`
+      );
+    }
+
+    const visits = state.db.visits
+      .slice()
+      .sort((a, b) =>
+        new Date(b.createdAt) - new Date(a.createdAt)
+      );
+
+    const total = visits.reduce(
       (sum, visit) => sum + (Number(visit.amount) || 0),
       0
     );
 
-    const count = state.db.visits.length;
+    const rows = visits.map((visit) => `
+      <tr>
+        <td>${esc(formatDate(visit.visitDate))}</td>
+        <td>${esc(getHouse(visit.houseId)?.code || "—")}</td>
+        <td>${esc(visit.officerName || "—")}</td>
+        <td>${esc(visit.note || "—")}</td>
+        <td>${esc(rupiah(visit.amount))}</td>
+        <td>
+          <div class="visit-action">
+            <button
+              type="button"
+              class="btn-edit-visit"
+              data-edit-visit="${esc(visit.id)}"
+            >
+              ✎ Edit
+            </button>
 
-    const rows = state.db.visits
-      .slice()
-      .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
-      .map((visit) => `
-        <tr>
-          <td>${esc(formatDate(visit.visitDate))}</td>
-          <td>${esc(getHouse(visit.houseId)?.code || "—")}</td>
-          <td>${esc(visit.officerName || "—")}</td>
-          <td>${esc(visit.note || "—")}</td>
-          <td>${esc(rupiah(visit.amount))}</td>
-        </tr>
-      `).join("");
+            <button
+              type="button"
+              class="btn-delete-visit"
+              data-delete-visit="${esc(visit.id)}"
+            >
+              🗑 Hapus
+            </button>
+          </div>
+        </td>
+      </tr>
+    `).join("");
 
     return shell(
       "Rekap Jimpitan",
       "Ringkasan catatan jimpitan yang dimasukkan petugas.",
       `
         <div class="stats-grid">
-          ${stat("Total Catatan", count, "≡")}
+          ${stat("Total Catatan", visits.length, "≡")}
           ${stat("Total Jimpitan", rupiah(total), "＋")}
         </div>
 
         <div class="panel">
           <h3>Rincian Jimpitan</h3>
           ${table(
-            ["Tanggal", "Rumah", "Petugas", "Keterangan", "Jumlah"],
+            [
+              "Tanggal",
+              "Rumah",
+              "Petugas",
+              "Keterangan",
+              "Jumlah",
+              "Aksi"
+            ],
             rows
           )}
         </div>
       `
     );
   }
+
+
+async function deleteVisitRecord(visitId) {
+  // Pastikan hanya Admin yang dapat menghapus.
+  if (state.user?.role !== "admin") {
+    showRukunToast(
+      "Akses ditolak",
+      "Hanya Admin yang dapat menghapus rincian jimpitan.",
+      "warning"
+    );
+    return;
+  }
+
+  const visit = state.db.visits.find(
+    item => item.id === visitId
+  );
+
+  if (!visit) {
+    showRukunToast(
+      "Data tidak ditemukan",
+      "Rincian jimpitan yang dipilih tidak ditemukan.",
+      "warning"
+    );
+    return;
+  }
+
+  const confirmed = await showRukunConfirm(
+    "Hapus rincian jimpitan",
+    `Hapus jimpitan rumah ${getHouse(visit.houseId)?.code || "—"} tanggal ${formatDate(visit.visitDate)} sebesar ${rupiah(visit.amount)}? Data pembayaran terkait juga akan dihapus.`,
+    "Ya, Hapus"
+  );
+
+  if (!confirmed) return;
+
+  try {
+    const updates = {};
+
+    updates[`visits/${visit.visitDate}/${visit.houseId}`] = null;
+
+    if (visit.paymentId) {
+      updates[`payments/${visit.paymentId}`] = null;
+    }
+
+    await update(ref(database), updates);
+
+    await loadFirebaseData();
+    renderPage("Rekap Jimpitan");
+
+    showRukunToast(
+      "Berhasil dihapus",
+      "Rincian jimpitan dan pembayaran terkait berhasil dihapus.",
+      "success"
+    );
+
+  } catch (error) {
+    console.error("Gagal menghapus rincian jimpitan:", error);
+
+    showRukunToast(
+      "Gagal menghapus",
+      error.message || "Periksa koneksi dan izin Firebase.",
+      "error"
+    );
+  }
+}
 
   // =========================================================
   // ADMIN: RIWAYAT VERIFIKASI
@@ -2427,7 +2602,7 @@ if (page === "Keuangan") {
           <button class="btn btn-primary" data-page="Monitoring">
             Lihat Monitoring
           </button>
-          <button class="btn btn-secondary" data-page="Keuangan">
+          <button class="btn btn-primary" data-page="Keuangan">
             Lihat Keuangan
           </button>
         </div>
@@ -3334,7 +3509,7 @@ async function syncHousesToFirebase() {
           <div class="modal-actions">
             <button
               type="button"
-              class="btn btn-secondary"
+              class="btn-secondary"
               data-close-modal
             >Batal</button>
 
@@ -4138,6 +4313,67 @@ async function syncHousesToFirebase() {
 // =========================================================
 document.addEventListener("click", async (event) => {
 
+    // =======================================================
+  // PAGINATION TABEL RUKUN
+  // =======================================================
+  const paginationButton = event.target.closest(".rukun-page-btn");
+
+  if (paginationButton && !paginationButton.disabled) {
+    const pagination = paginationButton.closest(".rukun-pagination");
+    const tableWrap = pagination?.closest(".table-wrap");
+
+    if (!pagination || !tableWrap) return;
+
+    const rows = [
+      ...tableWrap.querySelectorAll("[data-pagination-row]")
+    ];
+
+    const pageSize = Number(pagination.dataset.pageSize) || 10;
+    const total = Number(pagination.dataset.total) || rows.length;
+    const totalPages = Math.max(1, Math.ceil(total / pageSize));
+
+    let currentPage =
+      Number(pagination.dataset.currentPage) || 1;
+
+    currentPage += Number(paginationButton.dataset.pageDirection);
+    currentPage = Math.max(1, Math.min(totalPages, currentPage));
+
+    pagination.dataset.currentPage = currentPage;
+
+    const start = (currentPage - 1) * pageSize;
+    const end = Math.min(start + pageSize, total);
+
+    rows.forEach((row, index) => {
+      row.style.display =
+        index >= start && index < end ? "" : "none";
+    });
+
+    const info = pagination.querySelector(".rukun-pagination-info");
+    const number = pagination.querySelector(".rukun-page-number");
+
+    const previous = pagination.querySelector(
+      '[data-page-direction="-1"]'
+    );
+
+    const next = pagination.querySelector(
+      '[data-page-direction="1"]'
+    );
+
+    if (info) {
+      info.textContent =
+        `Menampilkan ${start + 1}–${end} dari ${total} data`;
+    }
+
+    if (number) {
+      number.textContent = `${currentPage} / ${totalPages}`;
+    }
+
+    if (previous) previous.disabled = currentPage <= 1;
+    if (next) next.disabled = currentPage >= totalPages;
+
+    return;
+  }
+
 // BUKA INFORMASI TAGIHAN
 const infoButton = event.target.closest(
   ".info-tagihan-toggle"
@@ -4339,12 +4575,11 @@ if (exportButton) {
   // =======================================================
   // HAPUS RIWAYAT KUNJUNGAN
   // =======================================================
-  const deleteVisitButton = event.target.closest("[data-delete-visit]");
-
+ const deleteVisitButton = event.target.closest("[data-delete-visit]");
   if (deleteVisitButton) {
     const visitId = deleteVisitButton.dataset.deleteVisit;
 
-    deleteRecord("visit", visitId);
+    deleteVisitRecord(visitId);
     return;
   }
 
@@ -4964,51 +5199,84 @@ async function initializeAuthentication() {
     showLoginMessage("Firebase gagal dihubungkan. Periksa konfigurasi.");
   }
 }
+  
+// =========================================================
+// KONTROL SHELL
+// =========================================================
+function bindShellControls() {
+  const togglePassword = $("togglePassword");
+  const password = $("password");
 
-  // =========================================================
-  // KONTROL SHELL
-  // =========================================================
-    function bindShellControls() {
-      const togglePassword = $("togglePassword");
-      const password = $("password");
+  // Tampilkan / sembunyikan password
+  if (togglePassword && password) {
+    togglePassword.onclick = function (event) {
+      event.preventDefault();
 
-      if (!togglePassword || !password) return;
+      const showPassword = password.type === "password";
+      password.type = showPassword ? "text" : "password";
 
-      togglePassword.onclick = function (event) {
-        event.preventDefault();
+      togglePassword.setAttribute(
+        "aria-label",
+        showPassword ? "Sembunyikan password" : "Tampilkan password"
+      );
 
-        const showPassword = password.type === "password";
+      togglePassword.setAttribute(
+        "title",
+        showPassword ? "Sembunyikan password" : "Tampilkan password"
+      );
 
-        password.type = showPassword ? "text" : "password";
+      const eyeIcon = togglePassword.querySelector(".eye-icon");
 
-        togglePassword.setAttribute(
+      if (eyeIcon) {
+        eyeIcon.innerHTML = showPassword
+          ? `
+            <path d="M3 3l18 18"/>
+            <path d="M10.6 10.6a2 2 0 0 0 2.8 2.8"/>
+            <path d="M9.9 5.2A10.8 10.8 0 0 1 12 5c6.4 0 10 7 10 7a15 15 0 0 1-3.1 4.1"/>
+            <path d="M6.2 6.2C3.5 8 2 12 2 12s3.6 7 10 7a10.8 10.8 0 0 0 4-.8"/>
+          `
+          : `
+            <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/>
+            <circle cx="12" cy="12" r="3"/>
+          `;
+      }
+    };
+  }
+
+  // ==============================
+  // TOGGLE SIDEBAR
+  // ==============================  
+    const menuToggle = $("menuToggle");
+    const app = $("app");
+
+    if (menuToggle && app) {
+      const updateSidebarButton = () => {
+        const collapsed = app.classList.contains("sidebar-collapsed");
+
+        menuToggle.textContent = collapsed ? ">>" : "<<";
+        menuToggle.title = collapsed ? "Buka sidebar" : "Lipat sidebar";
+        menuToggle.setAttribute(
           "aria-label",
-          showPassword ? "Sembunyikan password" : "Tampilkan password"
+          collapsed ? "Buka sidebar" : "Lipat sidebar"
         );
-
-        togglePassword.setAttribute(
-          "title",
-          showPassword ? "Sembunyikan password" : "Tampilkan password"
-        );
-
-        const eyeIcon = togglePassword.querySelector(".eye-icon");
-
-        if (eyeIcon) {
-          eyeIcon.innerHTML = showPassword
-            ? `
-              <path d="M3 3l18 18"/>
-              <path d="M10.6 10.6a2 2 0 0 0 2.8 2.8"/>
-              <path d="M9.9 5.2A10.8 10.8 0 0 1 12 5c6.4 0 10 7 10 7a15 15 0 0 1-3.1 4.1"/>
-              <path d="M6.2 6.2C3.5 8 2 12 2 12s3.6 7 10 7a10.8 10.8 0 0 0 4-.8"/>
-            `
-            : `
-              <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/>
-              <circle cx="12" cy="12" r="3"/>
-            `;
-        }
       };
 
-      $("logoutBtn")?.addEventListener("click", async () => {
+      updateSidebarButton();
+
+      menuToggle.addEventListener("click", (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+
+        app.classList.toggle("sidebar-collapsed");
+
+        updateSidebarButton();
+      });
+    }
+
+  // ==============================
+  // LOGOUT
+  // ==============================
+  $("logoutBtn")?.addEventListener("click", async () => {
     try {
       await signOut(auth);
       state.user = null;
@@ -5021,7 +5289,7 @@ async function initializeAuthentication() {
       alert("Gagal logout. Periksa koneksi internet.");
     }
   });
-  }
+}
 
 function showRukunToast(
   title,
