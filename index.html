@@ -16,6 +16,32 @@
 </head>
 
 <body>
+  <!-- LOADING SCREEN RUKUN -->
+  <div id="appLoading" class="app-loading">
+    <div class="loading-content">
+
+      <div class="loading-logo-wrap">
+        <div class="loading-ring"></div>
+        <div class="loading-ring loading-ring-two"></div>
+
+        <img
+          src="logo.png"
+          alt="Logo e-Jimpitan"
+          class="loading-logo"
+        >
+      </div>
+
+      <h2>e-JIMPITAN</h2>
+      <p id="loadingText">Menyiapkan aplikasi...</p>
+
+      <div class="loading-progress">
+        <span></span>
+      </div>
+
+      <small>Sistem Monitoring Jimpitan Nosari</small>
+
+    </div>
+  </div>
 
   <!-- ================= LOGIN PAGE ================= -->
   <main id="loginPage" class="login-layout">
@@ -302,17 +328,40 @@
 
       <nav id="sideNav" class="side-nav"></nav>
 
-      <div class="sidebar-bottom">
+     <div class="sidebar-bottom">
 
-        <div class="mini-avatar" id="sideAvatar">A</div>
+    <div class="mini-avatar" id="sideAvatar">A</div>
 
-        <div class="user-mini">
-          <strong id="sideName">Admin</strong>
-          <small id="sideRoleName">Administrator</small>
-        </div>
+    <div class="user-mini">
+      <strong id="sideName">Admin</strong>
+      <small id="sideRoleName">Administrator</small>
+    </div>
 
-      </div>
+    <button
+    type="button"
+    id="logoutBtn"
+    class="logout-icon"
+    title="Keluar dari aplikasi"
+    aria-label="Logout"
+  >
+    <svg
+      width="19"
+      height="19"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M10 17l5-5-5-5"/>
+      <path d="M15 12H3"/>
+      <path d="M12 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6"/>
+    </svg>
+  </button>
 
+  </div>
     </aside>
     
     <div id="sidebarBackdrop" class="sidebar-backdrop"></div>
@@ -352,30 +401,9 @@
             Admin
           </span>
 
-          <div class="mini-avatar">R</div>
+          <div class="mini-avatar" id="topAvatar">R</div>
       
-          <button
-            id="logoutBtn"
-            class="logout-icon"
-            type="button"
-            title="Keluar"
-            aria-label="Keluar"
-          >
-            <svg
-              viewBox="0 0 24 24"
-              width="21"
-              height="21"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.8"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            >
-              <path d="M10 17l5-5-5-5"/>
-              <path d="M15 12H3"/>
-              <path d="M12 3h5a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-5"/>
-            </svg>
-          </button>
+          
         </div>
 
       </header>
@@ -398,6 +426,8 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
   <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
   <script type="module" src="app.js"></script>
 
 </body>
