@@ -2512,11 +2512,26 @@ function getDailyFinanceData(dateKey = getLocalDateKey(), wilayahFilter = null) 
     };
   });
 
-  const officerSignatures = selectedRegions.map(region => ({
+  const officerSignatures = selectedRegions.map(region => {
+  const regionPayments = payments.filter(
+    payment => payment.wilayah === region
+  );
+
+  const hasActivity = regionPayments.length > 0;
+
+  return {
     wilayah: region,
     label: `Petugas ${region}`,
-    names: [...new Set(payments.filter(payment => payment.wilayah === region).map(payment => payment.officerName).filter(Boolean))]
-  }));
+    hasActivity,
+    names: hasActivity
+      ? [...new Set(
+          regionPayments
+            .map(payment => payment.officerName)
+            .filter(Boolean)
+        )]
+      : []
+  };
+});
 
   return {
     dateKey,
@@ -2867,16 +2882,24 @@ function buildDailyReportHTML(report) {
 
         <!-- TANDA TANGAN PETUGAS PER WILAYAH -->
         ${(report.officerSignatures || []).map(signature => `
-          <div style="flex:1;min-width:0">
-            <strong>${esc(signature.label)}</strong>
-            <div style="height:85px;display:flex;justify-content:center;align-items:center">
-              <svg width="150" height="65" viewBox="0 0 170 65" xmlns="http://www.w3.org/2000/svg">
-                <path d="M8 40 C18 10 25 18 28 42 C35 55 45 8 52 25 C58 42 60 50 70 32 C78 12 86 14 84 40 C95 55 103 18 112 27 C120 40 126 48 138 27 C146 12 153 19 162 12" fill="none" stroke="#0f766e" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
-                <path d="M20 52 Q85 59 150 48" fill="none" stroke="#0f766e" stroke-width="1.5"/>
-              </svg>
-            </div>
+  <div style="flex:1;min-width:0">
+    <strong>${esc(signature.label)}</strong>
+            ${signature.hasActivity ? `
+              <div style="height:85px;display:flex;justify-content:center;align-items:center">
+                <svg width="150" height="65" viewBox="0 0 170 65" xmlns="http://www.w3.org/2000/svg">
+                  <path d="M8 40 C18 10 25 18 28 42 C35 55 45 8 52 25 C58 42 60 50 70 32 C78 12 86 14 84 40 C95 55 103 18 112 27 C120 40 126 48 138 27 C146 12 153 19 162 12" fill="none" stroke="#0f766e" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+                  <path d="M20 52 Q85 59 150 48" fill="none" stroke="#0f766e" stroke-width="1.5"/>
+                </svg>
+              </div>
+            ` : `
+              <div style="height:85px"></div>
+            `}
+
             <div style="border-top:1px solid #64748b;padding-top:8px;font-weight:bold">
-              ${signature.names.map(name => esc(name)).join(", ") || "Petugas " + esc(signature.wilayah)}
+              ${signature.hasActivity
+                ? signature.names.map(name => esc(name)).join(", ")
+                : ""
+              }
             </div>
           </div>
         `).join("")}
