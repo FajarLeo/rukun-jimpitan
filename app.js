@@ -48,6 +48,47 @@ const staffAuth = getAuth(staffApp);
   const COLLECTIONS = ["residents", "houses", "officers", "visits", "deposits", "expenses"];
   const WILAYAH = ["Kulonan", "Tengahan", "Wetanan"];
 
+  // Samakan variasi penulisan wilayah dari data lama dan data baru.
+  function normalizeWilayah(value) {
+    const key = String(value || "")
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/[^a-z]/g, "");
+
+    if (key.includes("kulon")) return "Kulonan";
+    if (key.includes("tengah")) return "Tengahan";
+    if (key.includes("wetan")) return "Wetanan";
+    return "";
+  }
+
+  // Wilayah yang boleh dikelola Pengurus berdasarkan penugasan Admin.
+  function getPengurusWilayahTugas(user = state.user) {
+    if (!user || user.role !== "pengurus") return [...WILAYAH];
+    const assigned = Array.isArray(user.wilayahTugas)
+      ? user.wilayahTugas
+      : (user.wilayah ? [user.wilayah] : []);
+    return [...new Set(assigned.map(normalizeWilayah).filter(Boolean))];
+  }
+
+  function isPendingManagerVerification(payment) {
+    if (!payment || payment.managerConfirmed === true) return false;
+    const status = String(payment.status || "tercatat").toLowerCase().trim();
+    if (["terverifikasi", "verified", "ditolak", "dibatalkan"].includes(status)) {
+      return false;
+    }
+    // Data lama yang belum memiliki flag officerSubmitted tetap dapat diverifikasi.
+    return payment.officerSubmitted === true || payment.officerSubmitted === undefined;
+  }
+
+  function getWilayahLabel(regions) {
+    if (!regions?.length) return "Belum ditentukan";
+    if (regions.includes("Kulonan") && regions.includes("Tengahan")) {
+      return "Kulonan & Tengahan";
+    }
+    return regions.join(", ");
+  }
+
   const ROLE_INFO = {
     admin: { name: "Administrator", start: "Dashboard" },
     pengurus: { name: "Pengurus Jimpitan", start: "Dashboard" },
@@ -761,14 +802,16 @@ function table(headers, rows, emptyText = "Belum ada data.") {
           return true;
         }
 
-        // Siapkan data untuk pencatatan.
+        // Siapkan data untuk pencatatan setelah QR berhasil divalidasi.
         pendingJimpitan = {
           houseId,
           houseCode: house.code || houseId,
           wilayah: house.wilayah,
           officerId: state.user.uid,
           officerName: state.user.name,
-          visitDate: today
+          visitDate: today,
+          tokenValidated: true,
+          qrToken: String(token)
         };
 
         // Tampilkan form setelah halaman Scan QR dirender.
@@ -1177,6 +1220,7 @@ function renderOfficers() {
                         <th>Nama Pengurus</th>
                         <th>Email</th>
                         <th>Nomor Telepon</th>
+                        <th>Wilayah Tugas</th>
                         <th>Status</th>
                         <th>Aksi</th>
                       </tr>
@@ -1202,6 +1246,8 @@ function renderOfficers() {
                           <td>
                             ${esc(item.phone || "-")}
                           </td>
+
+                          <td>${esc(getWilayahLabel(item.wilayahTugas || (item.wilayah ? [item.wilayah] : [])))}</td>
 
                           <td>
                             <span class="pengurus-status ${
@@ -2083,10 +2129,11 @@ function renderAdmin(page) {
   function renderPengurus(page) {
     if (page === "Verifikasi Setoran") {
   // Ambil pembayaran yang belum diverifikasi
- const pending = (state.db.payments || []).filter(
+ const allowedRegions = getPengurusWilayahTugas();
+  const pending = (state.db.payments || []).filter(
   payment =>
-    payment.status === "tercatat" &&
-    payment.managerConfirmed !== true
+    isPendingManagerVerification(payment) &&
+    allowedRegions.includes(normalizeWilayah(payment.wilayah))
   );
 
   // Kelompokkan pembayaran berdasarkan tanggal jimpitan
@@ -2266,7 +2313,6 @@ const pending = pendingPayments.length;
       `
     );
   }
-
  
   function renderIncome() {
     const payments = state.db.payments || [];
@@ -2379,7 +2425,11 @@ function getFinanceDateKey(value) {
   return getLocalDateKey(date);
 }
 
-function getDailyFinanceData(dateKey = getLocalDateKey()) {
+function getDailyFinanceData(dateKey = getLocalDateKey(), wilayahFilter = null) {
+  const allowedRegions = getPengurusWilayahTugas();
+  const selectedRegions = wilayahFilter
+    ? [wilayahFilter]
+    : (state.user?.role === "pengurus" ? allowedRegions : [...WILAYAH]);
   const payments = (state.db.payments || []).filter(payment => {
     const paymentDate = getFinanceDateKey(
       payment.paymentDate || payment.createdAt
@@ -2387,6 +2437,7 @@ function getDailyFinanceData(dateKey = getLocalDateKey()) {
 
     return (
       paymentDate === dateKey &&
+      selectedRegions.includes(payment.wilayah) &&
       (
         payment.status === "terverifikasi" ||
         payment.managerConfirmed === true
@@ -2451,10 +2502,29 @@ function getDailyFinanceData(dateKey = getLocalDateKey()) {
     managers.push(state.user.name);
   }
 
+  const regionBreakdown = selectedRegions.map(region => {
+    const regionPayments = payments.filter(payment => payment.wilayah === region);
+    return {
+      wilayah: region,
+      payments: regionPayments,
+      totalIncome: regionPayments.reduce((sum, payment) => sum + Number(payment.amount || 0), 0),
+      officers: [...new Set(regionPayments.map(payment => payment.officerName).filter(Boolean))]
+    };
+  });
+
+  const officerSignatures = selectedRegions.map(region => ({
+    wilayah: region,
+    label: `Petugas ${region}`,
+    names: [...new Set(payments.filter(payment => payment.wilayah === region).map(payment => payment.officerName).filter(Boolean))]
+  }));
+
   return {
     dateKey,
     payments,
     expenses,
+    regionBreakdown,
+    officerSignatures,
+    selectedRegions,
     totalIncome,
     totalExpense,
     balance: totalIncome - totalExpense,
@@ -2467,10 +2537,38 @@ function getDailyFinanceData(dateKey = getLocalDateKey()) {
   function renderFinanceReport() {
     const report = getDailyFinanceData();
 
+    const regionCards = (report.regionBreakdown || []).map(region =>
+      stat(
+        `Pemasukan ${region.wilayah}`,
+        esc(rupiah(region.totalIncome)),
+        `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0f766e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg>`, 
+        `${region.payments.length} transaksi terverifikasi`
+      )
+    ).join("");
+
     return shell(
       "Laporan Keuangan",
       "Laporan pemasukan dan pengeluaran kas jimpitan harian.",
       `
+        ${regionCards ? `<div class="stats-grid">${regionCards}</div>` : ""}
+        <div class="panel">
+          <div class="section-head">
+            <div>
+              <h3>Rekap per Wilayah</h3>
+            </div>
+          </div>
+          ${table(
+            ["Wilayah", "Jumlah Transaksi", "Total Pemasukan"],
+            (report.regionBreakdown || []).map(region => `
+              <tr>
+                <td>${esc(region.wilayah)}</td>
+                <td>${region.payments.length}</td>
+                <td><strong>${esc(rupiah(region.totalIncome))}</strong></td>
+              </tr>
+            `).join(""),
+            "Belum ada pemasukan terverifikasi untuk wilayah tugas."
+          )}
+        </div>
         <div class="stats-grid">
           ${stat("Pemasukan Hari Ini", rupiah(report.totalIncome), "↗")}
           ${stat("Pengeluaran Hari Ini", rupiah(report.totalExpense), "↘")}
@@ -2622,6 +2720,29 @@ function buildDailyReportHTML(report) {
         ${esc(dateLabel)}
       </div>
 
+      <!-- RINCIAN PEMASUKAN PER WILAYAH -->
+      <h3 style="color:#0f766e">Rincian Pemasukan per Wilayah</h3>
+      <table style="width:100%;border-collapse:collapse;margin-bottom:25px">
+        <thead><tr style="background:#f1f5f9">
+          <th style="padding:10px;border:1px solid #cbd5e1;text-align:left">Wilayah</th>
+          <th style="padding:10px;border:1px solid #cbd5e1;text-align:center">Transaksi</th>
+          <th style="padding:10px;border:1px solid #cbd5e1;text-align:right">Total</th>
+        </tr></thead>
+        <tbody>
+          ${(report.regionBreakdown || []).map(region => `
+            <tr>
+              <td style="padding:10px;border:1px solid #cbd5e1">${esc(region.wilayah)}</td>
+              <td style="padding:10px;border:1px solid #cbd5e1;text-align:center">${region.payments.length}</td>
+              <td style="padding:10px;border:1px solid #cbd5e1;text-align:right">${esc(rupiah(region.totalIncome))}</td>
+            </tr>
+          `).join("")}
+          <tr style="background:#ecfdf5;font-weight:bold">
+            <td colspan="2" style="padding:10px;border:1px solid #cbd5e1">TOTAL GABUNGAN</td>
+            <td style="padding:10px;border:1px solid #cbd5e1;text-align:right">${esc(rupiah(report.totalIncome))}</td>
+          </tr>
+        </tbody>
+      </table>
+
       <!-- RINGKASAN KEUANGAN -->
       <h3 style="color:#0f766e">
         Ringkasan Keuangan
@@ -2744,59 +2865,24 @@ function buildDailyReportHTML(report) {
         text-align:center;
       ">
 
-        <!-- PETUGAS -->
-        <div style="width:50%">
-          <strong>Petugas Jimpitan</strong>
-
-          <div style="
-            height:85px;
-            display:flex;
-            justify-content:center;
-            align-items:center;
-          ">
-            <svg
-              width="170"
-              height="65"
-              viewBox="0 0 170 65"
-              xmlns="http://www.w3.org/2000/svg"
-            >
-              <path
-                d="M8 40
-                  C18 10 25 18 28 42
-                  C35 55 45 8 52 25
-                  C58 42 60 50 70 32
-                  C78 12 86 14 84 40
-                  C95 55 103 18 112 27
-                  C120 40 126 48 138 27
-                  C146 12 153 19 162 12"
-                fill="none"
-                stroke="#0f766e"
-                stroke-width="2.5"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              />
-
-              <path
-                d="M20 52 Q85 59 150 48"
-                fill="none"
-                stroke="#0f766e"
-                stroke-width="1.5"
-              />
-            </svg>
+        <!-- TANDA TANGAN PETUGAS PER WILAYAH -->
+        ${(report.officerSignatures || []).map(signature => `
+          <div style="flex:1;min-width:0">
+            <strong>${esc(signature.label)}</strong>
+            <div style="height:85px;display:flex;justify-content:center;align-items:center">
+              <svg width="150" height="65" viewBox="0 0 170 65" xmlns="http://www.w3.org/2000/svg">
+                <path d="M8 40 C18 10 25 18 28 42 C35 55 45 8 52 25 C58 42 60 50 70 32 C78 12 86 14 84 40 C95 55 103 18 112 27 C120 40 126 48 138 27 C146 12 153 19 162 12" fill="none" stroke="#0f766e" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+                <path d="M20 52 Q85 59 150 48" fill="none" stroke="#0f766e" stroke-width="1.5"/>
+              </svg>
+            </div>
+            <div style="border-top:1px solid #64748b;padding-top:8px;font-weight:bold">
+              ${signature.names.map(name => esc(name)).join(", ") || "Petugas " + esc(signature.wilayah)}
+            </div>
           </div>
-
-          <div style="
-            border-top:1px solid #64748b;
-            padding-top:8px;
-            font-weight:bold;
-          ">
-            <span style="color:#0f766e">✓</span>
-            ${officerNames}
-          </div>
-        </div>
+        `).join("")}
 
         <!-- BENDAHARA -->
-        <div style="width:50%">
+        <div style="flex:1;min-width:0">
           <strong>Bendahara Jimpitan</strong>
 
           <div style="
@@ -3082,6 +3168,8 @@ function buildDailyReportHTML(report) {
   // =========================================================
   function renderPetugas(page) { 
     if (page === "Scan QR") {
+      // Setiap membuka halaman scan, wajib melakukan validasi QR baru.
+      pendingJimpitan = null;
       return shell(
         "Scan QR Rumah",
         "Pindai QR rumah sesuai wilayah tugas kamu.",
@@ -3230,40 +3318,78 @@ function buildDailyReportHTML(report) {
     }
 
     if (page === "Setoran") {
-      const rows = state.db.deposits.map((deposit) => `
+      const officerId = String(state.user?.uid || state.user?.id || "");
+      const today = todayKey();
+      const todayPayments = (state.db.payments || [])
+        .filter(payment =>
+          String(payment.officerId || "") === officerId &&
+          String(payment.paymentDate || payment.createdAt?.slice(0, 10) || "") === today
+        )
+        .sort((a, b) => String(a.createdAt || "").localeCompare(String(b.createdAt || "")));
+
+      const totalToday = todayPayments.reduce(
+        (sum, payment) => sum + Number(payment.amount || 0), 0
+      );
+      const submitted = todayPayments.length > 0 && todayPayments.every(
+        payment => payment.officerSubmitted === true || payment.managerConfirmed === true
+      );
+      const detailRows = todayPayments.map((payment, index) => `
         <tr>
-          <td>${esc(formatDateTime(deposit.createdAt))}</td>
-          <td>${esc(rupiah(deposit.amount))}</td>
-          <td>
-            ${statusPill(
-              deposit.officerConfirmed ? "Sudah diserahkan" : "Belum diserahkan",
-              deposit.officerConfirmed ? "success" : "warning"
-            )}
-          </td>
-          <td>
-            ${statusPill(
-              deposit.managerConfirmed ? "Diterima pengurus" : "Menunggu pengurus",
-              deposit.managerConfirmed ? "success" : "warning"
-            )}
-          </td>
+          <td>${index + 1}</td>
+          <td>${esc(payment.houseCode || getHouse(payment.houseId)?.code || "—")}</td>
+          <td>${esc(formatDateTime(payment.createdAt))}</td>
+          <td>${esc(payment.note || "—")}</td>
+          <td><strong>${esc(rupiah(payment.amount))}</strong></td>
+        </tr>
+      `).join("");
+
+      const history = (state.db.payments || [])
+        .filter(payment => String(payment.officerId || "") === officerId &&
+          String(payment.paymentDate || payment.createdAt?.slice(0, 10) || "") !== today &&
+          (payment.officerSubmitted === true || payment.managerConfirmed === true))
+        .sort((a, b) => String(b.paymentDate || b.createdAt || "").localeCompare(String(a.paymentDate || a.createdAt || "")));
+      const historyRows = history.map(payment => `
+        <tr>
+          <td>${esc(formatDate(payment.paymentDate || payment.createdAt?.slice(0, 10)))}</td>
+          <td>${esc(payment.houseCode || "—")}</td>
+          <td>${esc(rupiah(payment.amount))}</td>
+          <td>${statusPill(payment.managerConfirmed === true ? "Diterima Pengurus" : "Sudah disetorkan", payment.managerConfirmed === true ? "success" : "warning")}</td>
         </tr>
       `).join("");
 
       return shell(
         "Setoran",
-        "Catat penyerahan uang kepada Pengurus Jimpitan.",
+        "Rincian jimpitan hari ini dihitung otomatis dari hasil scan QR dan pencatatan kunjungan.",
         `
-          <div class="toolbar">
-            <button class="btn btn-primary" data-modal="deposit">
-              ＋ Catat Penyerahan Uang
-            </button>
+          <div class="stats-grid">
+            ${stat("Tanggal", formatDate(today), "◷")}
+            ${stat("Rumah Dikunjungi", todayPayments.length, "⌂")}
+            ${stat("Total Jimpitan Hari Ini", rupiah(totalToday), "Rp")}
           </div>
 
           <div class="panel">
+            <div class="section-head">
+              <div>
+                <h3>Rincian Pendapatan Hari Ini</h3>
+                <p class="panel-sub">Data otomatis diambil dari pencatatan QR Petugas hari ini.</p>
+              </div>
+              ${statusPill(submitted ? "Sudah disetorkan" : "Belum disetorkan", submitted ? "success" : "warning")}
+            </div>
             ${table(
-              ["Waktu", "Jumlah", "Status Petugas", "Status Pengurus"],
-              rows
+              ["No", "Rumah", "Waktu Kunjungan", "Keterangan", "Jumlah"],
+              detailRows,
+              "Belum ada kunjungan dan pencatatan jimpitan hari ini."
             )}
+            <div class="toolbar" style="justify-content:flex-end;margin-top:18px">
+              <button type="button" class="btn btn-primary" data-submit-daily-deposit ${todayPayments.length === 0 || submitted ? "disabled" : ""}>
+                ${submitted ? "✓ Sudah Disetorkan" : "Setorkan " + esc(rupiah(totalToday))}
+              </button>
+            </div>
+          </div>
+
+          <div class="panel">
+            <h3>Riwayat Setoran</h3>
+            ${table(["Tanggal", "Rumah", "Jumlah", "Status"], historyRows, "Belum ada riwayat setoran sebelumnya.")}
           </div>
         `
       );
@@ -3430,17 +3556,25 @@ if (page === "Keuangan") {
       `;
 
   // KEUANGAN KAMPUNG
-  const income = state.db.deposits
-    .filter(item => item.managerConfirmed)
-    .reduce(
-      (sum, item) => sum + Number(item.amount || 0),
-      0
-    );
+// Pemasukan dihitung dari pembayaran jimpitan yang sudah diverifikasi.
+const verifiedJimpitanPayments = (state.db.payments || []).filter(payment =>
+  payment.managerConfirmed === true ||
+  String(payment.status || "").toLowerCase().trim() === "terverifikasi"
+);
 
-  const expense = state.db.expenses.reduce(
-    (sum, item) => sum + Number(item.amount || 0),
-    0
-  );
+const income = verifiedJimpitanPayments.reduce(
+  (sum, payment) => sum + Number(payment.amount || 0),
+  0
+);
+
+// Total pengeluaran
+const expense = (state.db.expenses || []).reduce(
+  (sum, item) => sum + Number(item.amount || 0),
+  0
+);
+
+// Saldo kas = pemasukan terverifikasi - pengeluaran
+const balance = income - expense;
 
   // STATUS PEMBAYARAN
   let paymentStatusHTML = "";
@@ -3989,7 +4123,9 @@ async function processScannedQr(decodedText) {
         wilayah: house.wilayah,
         officerId: state.user.uid,
         officerName: state.user.name,
-        visitDate: today
+        visitDate: today,
+        tokenValidated: true,
+        qrToken: String(qrData.token)
       };
 
       // Hentikan kamera.
@@ -4033,9 +4169,19 @@ async function processScannedQr(decodedText) {
   }
 }
 
+
 async function saveJimpitan() {
-  if (!pendingJimpitan) {
-    setScanMessage("Data rumah belum tersedia. Silakan scan QR ulang.", "error");
+  // WAJIB scan QR rumah terlebih dahulu
+  if (
+    !pendingJimpitan ||
+    !pendingJimpitan.houseId ||
+    pendingJimpitan.tokenValidated !== true ||
+    !pendingJimpitan.visitDate
+  ) {
+    setScanMessage(
+      "Silakan scan QR rumah terlebih dahulu sebelum mencatat penyerahan uang.",
+      "error"
+    );
     return;
   }
 
@@ -4046,8 +4192,28 @@ async function saveJimpitan() {
   const note = $("jimpitanNote")?.value.trim() || "";
 
   if (!Number.isSafeInteger(amount) || amount <= 0) {
-    setScanMessage("Masukkan nominal jimpitan yang valid.", "error");
+    setScanMessage(
+      "Masukkan nominal jimpitan yang valid.",
+      "error"
+    );
     amountInput?.focus();
+    return;
+  }
+
+  if (state.user?.role !== "petugas") {
+    setScanMessage(
+      "Hanya Petugas Jimpitan yang dapat mencatat setoran.",
+      "error"
+    );
+    return;
+  }
+
+  // Pastikan QR berasal dari wilayah tugas Petugas
+  if (pendingJimpitan.wilayah !== state.user.wilayah) {
+    setScanMessage(
+      "Rumah tersebut bukan wilayah tugas Anda.",
+      "error"
+    );
     return;
   }
 
@@ -4056,43 +4222,98 @@ async function saveJimpitan() {
 
   try {
     const data = pendingJimpitan;
+
+    // Ambil ulang data rumah langsung dari Firebase agar token QR
+    // yang sudah diganti/dinonaktifkan tidak bisa dipakai lagi.
+    const houseSnapshot = await get(
+      ref(database, `houses/${data.houseId}`)
+    );
+
+    if (!houseSnapshot.exists()) {
+      throw new Error("Rumah tidak ditemukan di Firebase.");
+    }
+
+    const house = { id: data.houseId, ...houseSnapshot.val() };
+
+    if (house.active === false) {
+      throw new Error("Rumah tidak ditemukan atau tidak aktif.");
+    }
+
+    const currentQrToken = String(house.qrToken || house.token || "");
+    if (
+      !data.qrToken ||
+      !currentQrToken ||
+      currentQrToken !== String(data.qrToken)
+    ) {
+      throw new Error("Token QR sudah berubah atau tidak valid. Silakan scan ulang.");
+    }
+
+    if (String(house.wilayah || "") !== String(state.user.wilayah || "")) {
+      throw new Error("Rumah tersebut bukan wilayah tugas Anda.");
+    }
+
+    // Pastikan belum pernah dikunjungi hari ini di Firebase
+    const visitSnapshot = await get(
+      ref(database, `visits/${data.visitDate}/${data.houseId}`)
+    );
+    if (visitSnapshot.exists()) {
+      throw new Error("Rumah ini sudah dikunjungi hari ini.");
+    }
+
+    // Pastikan belum pernah dikunjungi hari ini
+    const existingVisit = (state.db.visits || []).find(
+      visit =>
+        visit.houseId === data.houseId &&
+        visit.visitDate === data.visitDate
+    );
+
+    if (existingVisit) {
+      throw new Error(
+        "Rumah ini sudah dikunjungi hari ini."
+      );
+    }
+
     const paymentId = push(ref(database, "payments")).key;
 
     if (!paymentId) {
       throw new Error("Gagal membuat ID pembayaran.");
     }
 
+    const now = new Date().toISOString();
+
     const paymentRecord = {
       id: paymentId,
       houseId: data.houseId,
       houseCode: data.houseCode,
       wilayah: data.wilayah,
-      amount: amount,
-      note: note,
-      officerId: data.officerId,
-      officerName: data.officerName,
+      amount,
+      note,
+      officerId: state.user.uid,
+      officerName: state.user.name,
       paymentDate: data.visitDate,
-      createdAt: new Date().toISOString(),
-      status: "tercatat"
+      createdAt: now,
+      status: "tercatat",
+      officerSubmitted: false
     };
 
     const visitRecord = {
       houseId: data.houseId,
       houseCode: data.houseCode,
       wilayah: data.wilayah,
-      officerId: data.officerId,
-      officerName: data.officerName,
+      officerId: state.user.uid,
+      officerName: state.user.name,
       visitDate: data.visitDate,
-      createdAt: new Date().toISOString(),
+      createdAt: now,
       status: "visited",
       paymentId,
-      note: note,
+      note,
       amount
     };
 
-    const visitPath = `visits/${data.visitDate}/${data.houseId}`;
+    const visitPath =
+      `visits/${data.visitDate}/${data.houseId}`;
 
-    // Simpan pembayaran dan kunjungan secara bersamaan.
+    // Simpan pembayaran dan kunjungan sekaligus
     const updates = {};
 
     updates[`payments/${paymentId}`] = paymentRecord;
@@ -4100,10 +4321,24 @@ async function saveJimpitan() {
 
     await update(ref(database), updates);
 
+    // Sinkronkan data pembayaran di aplikasi
+    state.db.payments = state.db.payments || [];
+
+    state.db.payments = state.db.payments.filter(
+      payment => payment.id !== paymentId
+    );
+
+    state.db.payments.push(paymentRecord);
+
+    // Sinkronkan data kunjungan di aplikasi
+    state.db.visits = state.db.visits || [];
+
     state.db.visits = state.db.visits.filter(
       visit =>
-        !(visit.visitDate === data.visitDate &&
-          visit.houseId === data.houseId)
+        !(
+          visit.visitDate === data.visitDate &&
+          visit.houseId === data.houseId
+        )
     );
 
     state.db.visits.push({
@@ -4111,11 +4346,13 @@ async function saveJimpitan() {
       ...visitRecord
     });
 
-    saveCollection("visits");
-
+    // Kosongkan data QR setelah berhasil
     pendingJimpitan = null;
 
     $("jimpitanForm").hidden = true;
+
+    if (amountInput) amountInput.value = "";
+    if ($("jimpitanNote")) $("jimpitanNote").value = "";
 
     setScanMessage(
       `Berhasil! Jimpitan Rp ${amount.toLocaleString("id-ID")} dari rumah ${data.houseCode} berhasil disimpan.`,
@@ -4126,7 +4363,7 @@ async function saveJimpitan() {
     console.error("Gagal menyimpan jimpitan:", error);
 
     setScanMessage(
-      `Gagal menyimpan jimpitan: ${error.code || error.message}`,
+      `Gagal menyimpan jimpitan: ${error.message}`,
       "error"
     );
 
@@ -4308,6 +4545,23 @@ async function syncHousesToFirebase() {
   // =========================================================
 
   function openModal(type, id = null) {
+    // Petugas hanya boleh mencatat penyerahan uang setelah scan QR
+    // menghasilkan minimal satu kunjungan yang tersimpan.
+    if (type === "deposit" && state.user?.role === "petugas") {
+      const officerId = String(state.user.uid || state.user.id || "");
+      const hasVisit = (state.db.visits || []).some(
+        visit => String(visit.officerId || "") === officerId
+      );
+      if (!hasVisit) {
+        showRukunToast(
+          "Belum ada kunjungan",
+          "Scan QR rumah dan simpan minimal satu kunjungan terlebih dahulu sebelum mencatat penyerahan uang.",
+          "warning"
+        );
+        return;
+      }
+    }
+
     const collection = ({
       resident: "residents",
       house: "houses",
@@ -4546,6 +4800,15 @@ async function syncHousesToFirebase() {
             inputmode="tel"
             value="${esc(item?.phone || "")}"
           >
+        </div>
+
+        <div class="form-field">
+          <label>Wilayah tugas Pengurus</label>
+          <select class="field-control" name="wilayahTugas" required>
+            <option value="" disabled ${!item?.wilayahTugas?.length && !item?.wilayah ? "selected" : ""}>Pilih wilayah tugas</option>
+            <option value="KulonTengah" ${((item?.wilayahTugas || []).includes("Kulonan") && (item?.wilayahTugas || []).includes("Tengahan")) || ["Kulonan", "Tengahan"].includes(item?.wilayah) ? "selected" : ""}>Kulonan & Tengahan</option>
+            <option value="Wetanan" ${(item?.wilayahTugas || []).includes("Wetanan") || item?.wilayah === "Wetanan" ? "selected" : ""}>Wetanan</option>
+          </select>
         </div>
 
         <div class="form-field">
@@ -4901,11 +5164,37 @@ function openReportFormatModal(destination) {
 
     const { type, id } = state.modal;
 
+    // Pengamanan kedua: validasi ulang saat form disimpan agar Petugas
+    // tidak dapat melewati syarat kunjungan dengan membuka modal langsung.
+    if (type === "deposit" && state.user?.role === "petugas") {
+      const officerId = String(state.user.uid || state.user.id || "");
+      const hasVisit = (state.db.visits || []).some(
+        visit => String(visit.officerId || "") === officerId
+      );
+      if (!hasVisit) {
+        closeModal();
+        showRukunToast(
+          "Belum ada kunjungan",
+          "Scan QR rumah dan simpan minimal satu kunjungan terlebih dahulu sebelum mencatat penyerahan uang.",
+          "warning"
+        );
+        return;
+      }
+    }
+
     const values = Object.fromEntries(
       new FormData(form).entries()
     );
 
     values.active = values.active === "true";
+    if (type === "pengurus") {
+      values.wilayahTugas = values.wilayahTugas === "KulonTengah"
+        ? ["Kulonan", "Tengahan"]
+        : values.wilayahTugas === "Wetanan"
+          ? ["Wetanan"]
+          : [];
+      delete values.wilayah;
+    }
 
     const collection = ({
       resident: "residents",
@@ -5857,6 +6146,105 @@ function printQr(houseIds) {
   printWindow.document.close();
 }
   
+// Kirim otomatis seluruh rincian jimpitan Petugas pada hari berjalan.
+async function submitDailyJimpitan() {
+  if (state.user?.role !== "petugas") {
+    showRukunToast("Akses ditolak", "Fitur ini hanya untuk Petugas.", "warning");
+    return;
+  }
+
+  const officerId = String(state.user.uid || state.user.id || "");
+  const today = todayKey();
+  const payments = (state.db.payments || []).filter(payment =>
+    String(payment.officerId || "") === officerId &&
+    String(payment.paymentDate || payment.createdAt?.slice(0, 10) || "") === today &&
+    payment.officerSubmitted !== true &&
+    payment.managerConfirmed !== true
+  );
+
+  if (!payments.length) {
+    showRukunToast("Belum ada jimpitan", "Lakukan kunjungan dan simpan pencatatan QR terlebih dahulu.", "warning");
+    return;
+  }
+
+  const total = payments.reduce((sum, payment) => sum + Number(payment.amount || 0), 0);
+  const confirmed = await showRukunConfirm(
+    "Setorkan Jimpitan Hari Ini",
+    `Kirim ${payments.length} rincian kunjungan dengan total ${rupiah(total)} kepada Pengurus?`,
+    "Ya, Setorkan"
+  );
+  if (!confirmed) return;
+
+  try {
+    const now = new Date().toISOString();
+    const updates = {};
+    payments.forEach(payment => {
+      updates[`payments/${payment.id}/officerSubmitted`] = true;
+      updates[`payments/${payment.id}/officerSubmittedAt`] = now;
+    });
+    await update(ref(database), updates);
+
+    state.db.payments = (state.db.payments || []).map(payment =>
+      payments.some(item => item.id === payment.id)
+        ? { ...payment, officerSubmitted: true, officerSubmittedAt: now }
+        : payment
+    );
+    saveCollection("payments");
+    renderPage("Setoran");
+    showRukunToast("Berhasil disetorkan", `Total ${rupiah(total)} dari ${payments.length} kunjungan telah dikirim kepada Pengurus.`, "success");
+  } catch (error) {
+    console.error("Gagal mengirim setoran harian:", error);
+    showRukunToast("Gagal menyetorkan", error.message || "Periksa koneksi dan aturan Firebase.", "error");
+  }
+}
+
+// Hapus setoran milik Petugas yang belum dikonfirmasi Pengurus.
+async function deleteOwnDeposit(depositId) {
+  if (state.user?.role !== "petugas") {
+    showRukunToast("Akses ditolak", "Fitur ini hanya untuk Petugas.", "warning");
+    return;
+  }
+
+  const deposit = (state.db.deposits || []).find(
+    item => String(item.id) === String(depositId)
+  );
+  if (!deposit) {
+    showRukunToast("Data tidak ditemukan", "Setoran tersebut sudah tidak tersedia.", "warning");
+    return;
+  }
+
+  const currentOfficerId = String(state.user.uid || state.user.id || "");
+  if (String(deposit.officerId || "") !== currentOfficerId) {
+    showRukunToast("Akses ditolak", "Anda hanya dapat menghapus setoran milik sendiri.", "warning");
+    return;
+  }
+
+  if (deposit.managerConfirmed === true) {
+    showRukunToast("Tidak dapat dihapus", "Setoran yang sudah diterima Pengurus tidak dapat dihapus.", "warning");
+    return;
+  }
+
+  const confirmed = await showRukunConfirm(
+    "Hapus Setoran",
+    `Hapus setoran sebesar ${rupiah(deposit.amount)}? Data yang dihapus tidak dapat dikembalikan.`,
+    "Ya, Hapus"
+  );
+  if (!confirmed) return;
+
+  const previousDeposits = state.db.deposits || [];
+  state.db.deposits = previousDeposits.filter(
+    item => String(item.id) !== String(depositId)
+  );
+
+  if (!saveCollection("deposits")) {
+    state.db.deposits = previousDeposits;
+    return;
+  }
+
+  renderPage("Setoran");
+  showRukunToast("Berhasil", "Riwayat setoran berhasil dihapus.", "success");
+}
+
 // =========================================================
 // EVENT LISTENER
 // =========================================================
@@ -6152,6 +6540,24 @@ if (exportButton) {
   }
 
   // =======================================================
+  // SETORKAN OTOMATIS TOTAL JIMPITAN HARI INI
+  // =======================================================
+  const submitDailyDepositButton = event.target.closest("[data-submit-daily-deposit]");
+  if (submitDailyDepositButton) {
+    await submitDailyJimpitan();
+    return;
+  }
+
+  // =======================================================
+  // HAPUS SETORAN MILIK PETUGAS
+  // =======================================================
+  const deleteOwnDepositButton = event.target.closest("[data-delete-own-deposit]");
+  if (deleteOwnDepositButton) {
+    await deleteOwnDeposit(deleteOwnDepositButton.dataset.deleteOwnDeposit);
+    return;
+  }
+
+  // =======================================================
   // HAPUS RIWAYAT PENYERAHAN
   // =======================================================
   const deleteDepositButton = event.target.closest(
@@ -6208,6 +6614,11 @@ if (confirmDayButton) {
   }
 
   const dateKey = confirmDayButton.dataset.confirmDay;
+  const managerRegions = getPengurusWilayahTugas();
+  if (!managerRegions.length) {
+    showRukunToast("Wilayah belum diatur", "Hubungi Admin untuk menetapkan wilayah tugas akun Pengurus ini.", "warning");
+    return;
+  }
 
   const payments = (state.db.payments || []).filter(payment => {
     const paymentDate =
@@ -6216,7 +6627,8 @@ if (confirmDayButton) {
 
     return (
       paymentDate === dateKey &&
-      payment.status === "tercatat"
+      getPengurusWilayahTugas().includes(normalizeWilayah(payment.wilayah)) &&
+      isPendingManagerVerification(payment)
     );
   });
 
@@ -6863,7 +7275,10 @@ async function loadUserProfile(firebaseUser) {
   role,
   roleName: ROLE_INFO[role].name,
   houseId: profile.houseId || "",
-  wilayah: profile.wilayah || ""
+  wilayah: profile.wilayah || "",
+  wilayahTugas: Array.isArray(profile.wilayahTugas)
+    ? profile.wilayahTugas
+    : (profile.wilayah ? [profile.wilayah] : [])
 };
 }
 
