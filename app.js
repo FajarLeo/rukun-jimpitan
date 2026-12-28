@@ -701,7 +701,7 @@ function table(headers, rows, emptyText = "Belum ada data.") {
     if (!user) return null;
 
     const payments = state.db.payments || [];
-    let title = "Noasri Terkini";
+    let title = "Nosari Terkini";
     let description = "Berikut ringkasan yang perlu kamu perhatikan.";
     let items = [];
     let targetPage = "Beranda";
