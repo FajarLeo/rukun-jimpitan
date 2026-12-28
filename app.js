@@ -46,7 +46,10 @@ const staffAuth = getAuth(staffApp);
   let registrationInProgress = false;
   const STORAGE_PREFIX = "rukun_";
   const COLLECTIONS = ["residents", "houses", "officers", "visits", "deposits", "expenses"];
+  // Wilayah rumah tetap memakai nama kampung lama; pembagian tugas akun memakai RT.
   const WILAYAH = ["Kulonan", "Tengahan", "Wetanan"];
+  const RT_TUGAS = ["RT 1", "RT 2"];
+  let monitoringHistoryDate = "";
 
   // Samakan variasi penulisan wilayah dari data lama dan data baru.
   function normalizeWilayah(value) {
@@ -62,13 +65,33 @@ const staffAuth = getAuth(staffApp);
     return "";
   }
 
-  // Wilayah yang boleh dikelola Pengurus berdasarkan penugasan Admin.
+  // Pemetaan wilayah lama ke struktur RT baru tanpa mengubah data rumah/riwayat.
+  function normalizeRT(value) {
+    const raw = String(value || "").toLowerCase().trim();
+    const key = raw.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/g, "");
+    if (key.includes("rt1") || key.includes("rt01")) return "RT 1";
+    if (key.includes("rt2") || key.includes("rt02")) return "RT 2";
+    if (key.includes("kulon") || key.includes("tengah")) return "RT 1";
+    if (key.includes("wetan")) return "RT 2";
+    return "";
+  }
+
+  function getRTForWilayah(value) {
+    return normalizeRT(value);
+  }
+
+  function getPetugasRT(user = state.user) {
+    if (!user) return "";
+    return normalizeRT(user.wilayahTugas || user.wilayah);
+  }
+
+  // Hak akses Pengurus kini berbasis RT, sambil membaca akun lama.
   function getPengurusWilayahTugas(user = state.user) {
-    if (!user || user.role !== "pengurus") return [...WILAYAH];
-    const assigned = Array.isArray(user.wilayahTugas)
+    if (!user || user.role !== "pengurus") return [...RT_TUGAS];
+    const assigned = Array.isArray(user.wilayahTugas) && user.wilayahTugas.length
       ? user.wilayahTugas
-      : (user.wilayah ? [user.wilayah] : []);
-    return [...new Set(assigned.map(normalizeWilayah).filter(Boolean))];
+      : (user.wilayahTugas ? [user.wilayahTugas] : (user.wilayah ? [user.wilayah] : []));
+    return [...new Set(assigned.map(normalizeRT).filter(Boolean))];
   }
 
   function isPendingManagerVerification(payment) {
@@ -83,10 +106,8 @@ const staffAuth = getAuth(staffApp);
 
   function getWilayahLabel(regions) {
     if (!regions?.length) return "Belum ditentukan";
-    if (regions.includes("Kulonan") && regions.includes("Tengahan")) {
-      return "Kulonan & Tengahan";
-    }
-    return regions.join(", ");
+    const values = (Array.isArray(regions) ? regions : [regions]).map(normalizeRT).filter(Boolean);
+    return [...new Set(values)].join(", ") || "Belum ditentukan";
   }
 
   const ROLE_INFO = {
@@ -107,26 +128,33 @@ const staffAuth = getAuth(staffApp);
       ["QR Rumah", "▦"],
       ["Monitoring Kunjungan", "◷"],
       ["Rekap Jimpitan", "≡"],
-      ["Riwayat Verifikasi", "✓"]
+      ["Riwayat Verifikasi", "✓"],
+      ["Riwayat Jimpitan", "◷"],
+      ["Kalender Kegiatan", "▦"]
     ],
     pengurus: [
       ["Dashboard", "▦"],
+      ["Data Warga", "♙"],
       ["Verifikasi Setoran", "✓"],
       ["Riwayat Verifikasi", "◷"],
       ["Pemasukan", "＋"],
       ["Pengeluaran", "－"],
       ["Laporan Keuangan", "▤"],
-      ["Monitoring Kunjungan", "⌂"]
+      ["Monitoring Kunjungan", "⌂"],
+      ["Riwayat Jimpitan", "◷"]
     ],
     petugas: [
       ["Beranda", "⌂"],
+      ["Data Warga", "♙"],
       ["Scan QR", "▦"],
       ["Riwayat Kunjungan", "◷"],
+      ["Riwayat Jimpitan", "≡"],
       ["Setoran", "⇧"]
     ],
     warga: [
       ["Beranda", "⌂"],
       ["Monitoring", "◷"],
+      ["Riwayat Jimpitan", "≡"],
       ["Keuangan", "▤"]
     ]
   };
@@ -139,6 +167,7 @@ const staffAuth = getAuth(staffApp);
       COLLECTIONS.map((key) => [key, loadCollection(key)])
     )
   };
+  state.db.events = [];
 
     function showAppLoading(message = "Menyiapkan aplikasi...") {
     const loading = $("appLoading");
@@ -211,13 +240,17 @@ async function loadFirebaseData() {
       residentsSnap,
       usersSnap,
       visitsSnap,
-      paymentsSnap
+      paymentsSnap,
+      expensesSnap,
+      eventsSnap
     ] = await Promise.all([
       get(ref(database, "houses")),
       get(ref(database, "residents")),
       get(ref(database, "users")),
       get(ref(database, "visits")),
-      get(ref(database, "payments"))
+      get(ref(database, "payments")),
+      get(ref(database, "expenses")),
+      get(ref(database, "events"))
     ]);
 
     // DATA RUMAH
@@ -240,6 +273,8 @@ async function loadFirebaseData() {
     const users = usersSnap.exists()
       ? usersSnap.val()
       : {};
+
+    state.db.users = Object.entries(users).map(([uid, user]) => ({ ...user, id: uid, uid }));
 
     state.db.officers = Object.entries(users)
       .filter(([uid, user]) => user?.role === "petugas")
@@ -283,7 +318,21 @@ async function loadFirebaseData() {
         }))
       : [];
 
+    // DATA PENGELUARAN — Firebase menjadi sumber data utama
+    state.db.expenses = expensesSnap.exists()
+      ? Object.entries(expensesSnap.val()).map(([id, data]) => ({
+          ...data,
+          id
+        }))
+      : [];
+
+    // KALENDER KEGIATAN
+    state.db.events = eventsSnap.exists()
+      ? Object.entries(eventsSnap.val()).map(([id, data]) => ({ ...data, id }))
+      : [];
+
     // SIMPAN DATA
+    saveCollection("expenses");
     saveCollection("houses");
     saveCollection("residents");
     saveCollection("officers");
@@ -647,7 +696,152 @@ function table(headers, rows, emptyText = "Belum ada data.") {
     if (element) element.textContent = value ?? "";
   }
      
-    async function showApp(user) {
+    function buildLoginNotice() {
+    const user = state.user;
+    if (!user) return null;
+
+    const payments = state.db.payments || [];
+    let title = "Noasri Terkini";
+    let description = "Berikut ringkasan yang perlu kamu perhatikan.";
+    let items = [];
+    let targetPage = "Beranda";
+
+    if (user.role === "petugas") {
+      targetPage = "Setoran";
+      const own = payments.filter(p => String(p.officerId || "") === String(user.uid || user.id || ""));
+      const pending = own.filter(p => p.officerSubmitted !== true && p.managerConfirmed !== true && !["terverifikasi", "verified", "ditolak", "dibatalkan"].includes(String(p.status || "").toLowerCase()));
+      const total = pending.reduce((sum, p) => sum + Number(p.amount || 0), 0);
+      items.push({ label: "Transaksi jimpitan belum disetorkan", value: `${pending.length} transaksi` });
+      items.push({ label: "Total nominal tanggungan setoran", value: rupiah(total) });
+      description = pending.length ? "Masih ada hasil jimpitan yang perlu disetorkan kepada Pengurus." : "Tidak ada tanggungan setoran. Semua hasil jimpitan sudah diserahkan.";
+    } else if (user.role === "pengurus") {
+      targetPage = "Verifikasi Setoran";
+      const assigned = getPengurusWilayahTugas(user);
+      const pending = payments.filter(p => isPendingManagerVerification(p) && (!assigned.length || assigned.includes(normalizeRT(p.wilayah || getHouse(p.houseId)?.wilayah))));
+      const total = pending.reduce((sum, p) => sum + Number(p.amount || 0), 0);
+      items.push({ label: "Setoran menunggu verifikasi", value: `${pending.length} transaksi` });
+      items.push({ label: "Total nominal menunggu verifikasi", value: rupiah(total) });
+      description = pending.length ? "Ada setoran petugas yang perlu diperiksa dan diverifikasi." : "Tidak ada setoran yang menunggu verifikasi.";
+    } else if (user.role === "warga") {
+      targetPage = "Keuangan";
+      const now = new Date();
+      const monthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+      const days = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+      const obligation = days * 500;
+      const myPayments = payments.filter(p => String(p.houseId || "") === String(user.houseId || "") && String(p.paymentDate || "").startsWith(monthKey));
+      const paid = myPayments.reduce((sum, p) => sum + Number(p.amount || 0), 0);
+      const diff = Math.max(0, obligation - paid);
+      items.push({ label: "Kewajiban jimpitan bulan ini", value: rupiah(obligation) });
+      items.push({ label: "Sudah tercatat dibayar", value: rupiah(paid) });
+      items.push({ label: "Sisa tanggungan pembayaran", value: rupiah(diff) });
+      description = diff > 0 ? "Masih terdapat tanggungan pembayaran jimpitan bulan ini." : "Pembayaran jimpitan bulan ini sudah memenuhi kewajiban.";
+    } else if (user.role === "admin") {
+      targetPage = "Permintaan Akun";
+      const pending = (state.db.users || []).filter(u => u.role === "warga" && (u.status === "pending" || u.active === false));
+      items.push({ label: "Akun warga menunggu persetujuan", value: `${pending.length} akun` });
+      description = pending.length ? "Ada pendaftaran warga yang perlu diperiksa dan disetujui." : "Tidak ada permintaan akun warga yang menunggu persetujuan.";
+    }
+
+    const upcomingEvents = getVisibleEvents(user).filter(event => event.status !== "completed" && new Date(event.startAt || 0).getTime() >= Date.now()).slice(0, 5);
+    items.push({ label: "Agenda kegiatan mendatang", value: `${upcomingEvents.length} kegiatan` });
+    return { title, description, items, targetPage, upcomingEvents, hasPending: items.some(item => !/^Rp\s?0/.test(item.value)) };
+  }
+
+  function showLoginNotice(force = false) {
+    const notice = buildLoginNotice();
+    if (!notice) return;
+    const sessionKey = `rukun_login_notice_${state.user.uid || state.user.id}`;
+    if (!force && sessionStorage.getItem(sessionKey)) return;
+    if (!force) sessionStorage.setItem(sessionKey, "shown");
+
+    document.getElementById("rukunLoginNotice")?.remove();
+    const overlay = document.createElement("div");
+    overlay.id = "rukunLoginNotice";
+    overlay.className = "rukun-login-notice-overlay";
+    overlay.innerHTML = `
+      <section class="rukun-login-notice" role="dialog" aria-modal="true" aria-labelledby="rukunLoginNoticeTitle">
+        <div class="rukun-login-notice-mark">ⓘ</div>
+        <h2 id="rukunLoginNoticeTitle">${esc(notice.title)}</h2>
+        <p class="rukun-login-notice-desc">${esc(notice.description)}</p>
+        <div class="rukun-login-notice-items">
+          ${notice.items.map(item => `<div class="rukun-login-notice-item"><span>${esc(item.label)}</span><strong>${esc(item.value)}</strong></div>`).join("")}
+        </div>
+        ${notice.upcomingEvents?.length ? `<div class="rukun-notice-agenda"><h3>Agenda Kegiatan Mendatang</h3>${notice.upcomingEvents.map(item => `<article><strong>${esc(item.title || "Kegiatan Kampung")}</strong><span>${esc(formatEventDate(item.startAt))}</span><small>${esc(item.location || "Lokasi menyusul")} · ${esc(eventAudienceLabel(item.audience))}</small>${item.description ? `<p>${esc(item.description)}</p>` : ""}</article>`).join("")}</div>` : `<p class="rukun-notice-empty">Belum ada agenda kegiatan mendatang.</p>`}
+        <div class="rukun-login-notice-actions">
+          <button type="button" class="btn btn-danger btn-small" data-notice-close>Close</button>
+          <button type="button" class="btn-edit-pengurus" data-notice-page>${notice.targetPage === "Beranda" ? "Lihat Beranda" : "Show Detail"}</button>
+        </div>
+      </section>`;
+    document.body.appendChild(overlay);
+
+    const close = () => overlay.remove();
+    overlay.querySelector("[data-notice-close]")?.addEventListener("click", close);
+    overlay.addEventListener("click", event => { if (event.target === overlay) close(); });
+    overlay.querySelector("[data-notice-page]")?.addEventListener("click", () => {
+      close();
+      renderPage(notice.targetPage);
+    });
+  }
+
+  function installNoticeBell() {
+    const topUser = $("topUser");
+    if (!topUser) return;
+
+    // Cari area identitas pengguna di header agar lonceng sejajar dengan profil.
+    const host = topUser.parentElement;
+    if (!host || document.getElementById("rukunNoticeBell")) return;
+
+    const bell = document.createElement("button");
+    bell.type = "button";
+    bell.id = "rukunNoticeBell";
+    bell.className = "rukun-notice-bell";
+    bell.setAttribute("aria-label", "Buka informasi dan notifikasi RUKUN");
+    bell.title = "Informasi dan notifikasi";
+    bell.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg><span class="rukun-notice-bell-dot" aria-hidden="true"></span>`;
+    bell.addEventListener("click", () => showLoginNotice(true));
+    host.insertAdjacentElement("afterbegin", bell);
+  }
+
+  function installLoginNoticeStyles() {
+    if (document.getElementById("rukunLoginNoticeStyles")) return;
+    const style = document.createElement("style");
+    style.id = "rukunLoginNoticeStyles";
+    style.textContent = `
+      .rukun-qr-camera-wrap{position:relative;width:100%;max-width:520px;margin:20px auto;overflow:hidden;border-radius:14px;background:#0f172a}
+      .rukun-qr-camera-wrap #qr-reader{width:100%;min-height:0;border:0!important}
+      .rukun-qr-camera-wrap #qr-reader video{display:block;width:100%!important;height:auto!important;object-fit:cover;border-radius:14px}
+      .rukun-qr-camera-wrap #qr-reader__dashboard_section_csr span{color:#fff}
+      .rukun-qr-torch{position:absolute;top:12px;right:12px;z-index:30;display:grid;place-items:center;width:44px;height:44px;padding:0;border:1px solid rgba(255,255,255,.3);border-radius:50%;background:rgba(15,23,42,.72);color:#fff;cursor:pointer;backdrop-filter:blur(7px);transition:background .18s,color .18s,transform .18s,border-color .18s}
+      .rukun-qr-torch svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+      .rukun-qr-torch:hover:not(:disabled),.rukun-qr-torch:focus-visible{background:#0f766e;color:#fff;transform:scale(1.06);outline:2px solid rgba(204,251,241,.8);outline-offset:2px}
+      .rukun-qr-torch[aria-pressed="true"]{background:#0f766e;border-color:#5eead4;color:#fff}
+      .rukun-qr-torch:disabled{opacity:.45;cursor:not-allowed}
+      .rukun-notice-bell{position:relative;display:inline-grid;place-items:center;width:34px;height:38px;flex:0 0 34px;margin:0 10px 0 0;padding:0;border:0;border-radius:0;background:transparent;color:#64748b;cursor:pointer;transition:color .18s,transform .18s;box-shadow:none;outline-offset:3px}
+      .rukun-notice-bell:hover,.rukun-notice-bell:focus-visible{background:transparent;border:0;color:#0f766e;transform:translateY(-1px)}
+      .rukun-notice-bell svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+      .rukun-notice-bell-dot{position:absolute;right:4px;top:5px;width:7px;height:7px;border:1.5px solid #fff;border-radius:50%;background:#ef4444}
+      .rukun-login-notice-overlay{position:fixed;inset:0;z-index:99999;background:rgba(15,23,42,.58);backdrop-filter:blur(3px);display:flex;align-items:center;justify-content:center;padding:20px}
+      .rukun-login-notice{width:min(100%,470px);background:#fff;border:1px solid #e2e8f0;border-radius:20px;padding:26px;box-shadow:0 24px 70px rgba(15,23,42,.25);font-family:inherit;color:#1e293b;animation:rukunNoticeIn .2s ease-out}
+      .rukun-login-notice-mark{width:44px;height:44px;border-radius:14px;background:#ccfbf1;color:#0f766e;display:grid;place-items:center;font-size:25px;font-weight:800;margin-bottom:14px}
+      .rukun-login-notice h2{font-size:20px;line-height:1.35;margin:0 0 7px;font-weight:750}
+      .rukun-login-notice-desc{font-size:14px;line-height:1.55;color:#64748b;margin:0 0 18px}
+      .rukun-login-notice-items{display:grid;gap:9px}
+      .rukun-login-notice-item{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:12px 13px;border:1px solid #e2e8f0;border-radius:12px;background:#f8fafc;font-size:13px}
+      .rukun-login-notice-item span{color:#475569}.rukun-login-notice-item strong{color:#0f766e;text-align:right;font-size:14px;white-space:nowrap}
+      .rukun-login-notice-actions{display:flex;justify-content:flex-end;gap:9px;margin-top:20px}
+      .rukun-notice-agenda{margin-top:16px;padding-top:14px;border-top:1px solid #e2e8f0;display:grid;gap:8px}
+      .rukun-notice-agenda h3{font-size:14px;color:#0f766e;margin:0 0 2px}
+      .rukun-notice-agenda article{display:grid;gap:3px;padding:10px 12px;border:1px solid #ccfbf1;background:#f0fdfa;border-radius:11px}
+      .rukun-notice-agenda article strong{font-size:13px;color:#134e4a}.rukun-notice-agenda article span,.rukun-notice-agenda article small,.rukun-notice-agenda article p,.rukun-notice-empty{font-size:12px;color:#64748b;margin:0}
+      .rukun-event-editor{width:min(100%,620px);max-height:90vh;overflow:auto}.rukun-event-form{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:16px}.rukun-event-form label{display:grid;gap:6px;font-size:13px;color:#475569;font-weight:600}.rukun-event-form input,.rukun-event-form textarea,.rukun-event-form select{width:100%;box-sizing:border-box;border:1px solid #cbd5e1;border-radius:9px;padding:10px;font:inherit;color:#0f172a;background:#fff}.rukun-event-actions{grid-column:1/-1;display:flex;justify-content:flex-end;gap:8px;margin-top:6px}
+      @media(max-width:560px){.rukun-event-form{grid-template-columns:1fr}.rukun-event-actions{grid-column:1}}
+      @keyframes rukunNoticeIn{from{opacity:0;transform:translateY(8px) scale(.98)}to{opacity:1;transform:none}}
+      @media(max-width:480px){.rukun-login-notice{padding:21px}.rukun-login-notice-item{align-items:flex-start;flex-direction:column;gap:4px}.rukun-login-notice-item strong{text-align:left}}
+    `;
+    document.head.appendChild(style);
+  }
+
+  async function showApp(user) {
     state.user = user;
 
     // Identitas pengguna yang sedang login
@@ -680,6 +874,10 @@ function table(headers, rows, emptyText = "Belum ada data.") {
 
       // Tampilkan aplikasi setelah seluruh proses selesai
       $("app")?.classList.remove("hidden");
+      installLoginNoticeStyles();
+      installNoticeBell();
+      installEventHandlers();
+      showLoginNotice();
 
     } catch (error) {
       console.error("Gagal memuat aplikasi:", error);
@@ -771,10 +969,7 @@ function table(headers, rows, emptyText = "Belum ada data.") {
       if (state.user.role === "petugas") {
 
         // Periksa wilayah tugas.
-        if (
-          String(house.wilayah || "") !==
-          String(state.user.wilayah || "")
-        ) {
+        if (getRTForWilayah(house.wilayah) !== getPetugasRT()) {
           renderPage("Scan QR");
 
           alert(
@@ -806,6 +1001,7 @@ function table(headers, rows, emptyText = "Belum ada data.") {
         pendingJimpitan = {
           houseId,
           houseCode: house.code || houseId,
+          houseOwnerName: getHouseOwnerLabel(house),
           wilayah: house.wilayah,
           officerId: state.user.uid,
           officerName: state.user.name,
@@ -829,7 +1025,7 @@ function table(headers, rows, emptyText = "Belum ada data.") {
         }
 
         houseInfo.textContent =
-          `${pendingJimpitan.houseCode} - ${house.head || "-"} - ${house.wilayah || "-"}`;
+          `${pendingJimpitan.houseOwnerName || getHouseOwnerLabel(house)} - ${pendingJimpitan.wilayah || "-"}`;
 
         $("jimpitanAmount").value = "";
         $("jimpitanNote").value = "";
@@ -957,70 +1153,138 @@ function table(headers, rows, emptyText = "Belum ada data.") {
   // ADMIN: DATA WARGA
   // =========================================================
 
-  function residentRows(items = state.db.residents) {
+  function residentRows(items = state.db.residents, readOnly = false) {
     return items.map((resident) => `
       <tr>
         <td>${esc(resident.id)}</td>
         <td><strong>${esc(resident.name)}</strong></td>
+        <td>${resident.gender === "female" ? "Perempuan" : "Laki-laki"}</td>
         <td>${esc(resident.phone || "—")}</td>
         <td>${esc(getHouse(resident.houseId)?.code || "Belum terhubung")}</td>
         <td>
           <div class="action-group">
-            <button
-              class="btn-edit-pengurus"
-              data-edit="resident"
-              data-id="${esc(resident.id)}"
-            >✎ Edit</button>
-
-            <button
-              class="btn btn-danger btn-small"
-              data-delete="resident"
-              data-id="${esc(resident.id)}"
-            >🗑 Hapus</button>
+            <button type="button" class="btn btn-secondary btn-small"
+              data-resident-info="${esc(resident.id)}" title="Informasi pembayaran jimpitan">
+              <span aria-hidden="true">ⓘ</span> Informasi
+            </button>
+            ${!readOnly ? `
+              <button class="btn-edit-pengurus" data-edit="resident" data-id="${esc(resident.id)}">✎ Edit</button>
+              <button class="btn btn-danger btn-small" data-delete="resident" data-id="${esc(resident.id)}">🗑 Hapus</button>
+            ` : ""}
           </div>
         </td>
       </tr>
     `).join("");
   }
 
-  function renderResidents() {
+  function renderResidents(readOnly = false, wilayahFilter = null) {
+    let residents = [...(state.db.residents || [])];
+    if (Array.isArray(wilayahFilter)) {
+      const allowedHouseIds = new Set((state.db.houses || [])
+        .filter(house => wilayahFilter.includes(getRTForWilayah(house.wilayah)))
+        .map(house => String(house.id)));
+      residents = residents.filter(resident => allowedHouseIds.has(String(resident.houseId)));
+    } else if (typeof wilayahFilter === "string" && wilayahFilter) {
+      const allowedHouseIds = new Set((state.db.houses || [])
+        .filter(house => getRTForWilayah(house.wilayah) === normalizeRT(wilayahFilter))
+        .map(house => String(house.id)));
+      residents = residents.filter(resident => allowedHouseIds.has(String(resident.houseId)));
+    }
+
+    const residentCount = residents.length;
     return shell(
       "Data Warga",
-      "Kelola data warga dan hubungannya dengan rumah.",
+      readOnly
+        ? "Lihat data warga dan informasi status pembayaran jimpitan. Data hanya dapat dilihat."
+        : "Kelola data warga dan hubungannya dengan rumah.",
       `
         <div class="toolbar">
-          <input
-            class="search-box"
-            id="residentSearch"
-            placeholder="Cari nama atau nomor telepon..."
-          >
-          <button class="btn btn-primary" data-modal="resident">
-            ＋ Tambah Warga
-          </button>
+          <input class="search-box" id="residentSearch" placeholder="Cari nama atau nomor telepon...">
+          ${!readOnly ? `<button class="btn btn-primary" data-modal="resident">＋ Tambah Warga</button>` : `<span class="status info">Mode lihat saja</span>`}
         </div>
-
         <div class="panel">
           <div class="section-head">
-            <h3>Daftar Warga</h3>
-            ${statusPill(`${state.db.residents.length} warga`)}
+            <div>
+              <h3>Daftar Warga</h3>
+              <p class="panel-sub">Tekan Informasi untuk melihat status pembayaran jimpitan warga.</p>
+            </div>
+            ${statusPill(`${residentCount} warga`)}
           </div>
-
           <div id="residentTable">
             ${table(
-              ["ID Warga", "Nama Warga", "No. Telepon", "Rumah", "Aksi"],
-              residentRows()
+              ["ID Warga", "Nama Warga", "Jenis Kelamin", "No. Telepon", "Rumah", "Aksi"],
+              residentRows(residents, readOnly),
+              "Belum ada data warga pada wilayah ini."
             )}
           </div>
         </div>
       `
     );
   }
-  
-      function exportResidents() {
+
+  function openResidentInfoModal(residentId) {
+    const resident = (state.db.residents || []).find(item => String(item.id) === String(residentId));
+    if (!resident) return;
+    const house = getHouse(resident.houseId);
+    const now = new Date();
+    const monthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+    const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+    const obligation = daysInMonth * 500;
+    const payments = (state.db.payments || []).filter(payment => {
+      const dateKey = String(payment.paymentDate || payment.createdAt || "").slice(0, 10);
+      return String(payment.houseId || "") === String(resident.houseId || "") && dateKey.startsWith(monthKey);
+    }).sort((a, b) => String(b.paymentDate || b.createdAt || "").localeCompare(String(a.paymentDate || a.createdAt || "")));
+    const paidTotal = payments.reduce((sum, payment) => sum + Math.max(0, Number(payment.amount || 0)), 0);
+    const verifiedTotal = payments.filter(payment => payment.managerConfirmed === true || payment.status === "terverifikasi")
+      .reduce((sum, payment) => sum + Math.max(0, Number(payment.amount || 0)), 0);
+    const pendingTotal = payments.filter(payment => payment.managerConfirmed !== true && payment.status !== "terverifikasi")
+      .reduce((sum, payment) => sum + Math.max(0, Number(payment.amount || 0)), 0);
+    const remaining = Math.max(0, obligation - paidTotal);
+    const statusText = paidTotal >= obligation ? "Lunas" : paidTotal > 0 ? "Belum lunas" : "Belum membayar";
+    const statusType = paidTotal >= obligation ? "success" : paidTotal > 0 ? "warning" : "neutral";
+    const rows = payments.map(payment => `
+      <tr>
+        <td>${esc(formatDate(payment.paymentDate || payment.createdAt?.slice(0, 10)))}</td>
+        <td>${esc(rupiah(payment.amount))}</td>
+        <td>${payment.managerConfirmed === true || payment.status === "terverifikasi" ? statusPill("Terverifikasi", "success") : statusPill("Menunggu verifikasi", "warning")}</td>
+        <td>${esc(payment.officerName || "—")}</td>
+      </tr>
+    `).join("");
+
+    closeModal(false);
+    const backdrop = document.createElement("div");
+    backdrop.className = "modal-backdrop";
+    backdrop.id = "rukunModal";
+    backdrop.innerHTML = `
+      <section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="residentInfoTitle">
+        <div class="modal-head">
+          <div><h3 id="residentInfoTitle">Informasi Pembayaran Jimpitan</h3><p class="panel-sub">${esc(resident.name)} · ${esc(house?.code || "Rumah belum terhubung")}</p></div>
+          <button type="button" class="modal-close" data-close-modal aria-label="Tutup">&times;</button>
+        </div>
+        <div class="stats-grid">
+          ${stat("Kewajiban Bulan Ini", rupiah(obligation), "◈")}
+          ${stat("Total Tercatat", rupiah(paidTotal), "↗")}
+          ${stat("Sisa Kewajiban", rupiah(remaining), "◷")}
+        </div>
+        <div class="panel" style="margin-top:16px">
+          <div class="section-head"><h3>Status Pembayaran</h3>${statusPill(statusText, statusType)}</div>
+          <div class="info-banner" style="margin-bottom:10px">Pembayaran terverifikasi: <strong>${esc(rupiah(verifiedTotal))}</strong><br>Menunggu verifikasi: <strong>${esc(rupiah(pendingTotal))}</strong></div>
+          <p class="panel-sub">Periode ${esc(now.toLocaleDateString("id-ID", {month:"long", year:"numeric"}))} · Tarif ${esc(rupiah(500))} per hari (${daysInMonth} hari).</p>
+        </div>
+        <div class="panel" style="margin-top:16px">
+          <div class="section-head"><h3>Rincian Transaksi Bulan Ini</h3>${statusPill(`${payments.length} transaksi`)}</div>
+          ${table(["Tanggal", "Nominal", "Status", "Petugas"], rows, "Belum ada pembayaran jimpitan pada bulan ini.")}
+        </div>
+      </section>`;
+    document.body.appendChild(backdrop);
+  }
+
+  function exportResidents() {
       const data = state.db.residents.map((resident, index) => ({
         "No": index + 1,
         "ID Warga": resident.id || "",
         "Nama Warga": resident.name || "",
+        "Jenis Kelamin": resident.gender === "female" ? "Perempuan" : "Laki-laki",
         "No. Telepon": resident.phone || "",
         "Rumah": getHouse(resident.houseId)?.code || "Belum terhubung"
       }));
@@ -1043,7 +1307,7 @@ function houseRows(items = state.db.houses) {
       <td><strong>${esc(house.code)}</strong></td>
       <td>${esc(house.address)}</td>
       <td>${esc(house.head || "Belum ditentukan")}</td>
-      <td>${esc(house.wilayah || "Belum ditentukan")}</td>
+      <td>${esc(normalizeRT(house.wilayah) || "Belum ditentukan")}</td>
       <td>${statusPill("Terdaftar", "success")}</td>
       <td>
         <div class="action-group">
@@ -1117,7 +1381,7 @@ function officerRows(items = state.db.officers) {
       <td><strong>${esc(officer.name)}</strong></td>
       <td>${esc(officer.email || "—")}</td>
       <td>${esc(officer.phone || "—")}</td>
-      <td>${esc(officer.wilayah || "—")}</td>
+      <td>${esc(normalizeRT(officer.wilayahTugas || officer.wilayah) || "—")}</td>
       <td>
         ${statusPill(
           officer.active ? "Aktif" : "Nonaktif",
@@ -1137,9 +1401,9 @@ function officerRows(items = state.db.officers) {
 }
 
 function renderOfficers() {
-  const regionStats = WILAYAH.map((wilayah) => {
+  const regionStats = RT_TUGAS.map((wilayah) => {
     const total = state.db.officers.filter(
-      officer => officer.wilayah === wilayah
+      officer => normalizeRT(officer.wilayahTugas || officer.wilayah) === wilayah
     ).length;
 
     return `
@@ -1304,6 +1568,19 @@ function renderOfficers() {
   // =========================================================
   // ADMIN: QR RUMAH
   // =========================================================
+  function getHouseOwnerLabel(house) {
+    const resident = (state.db.residents || []).find(item =>
+      String(item.houseId || "") === String(house.id)
+    ) || (state.db.residents || []).find(item =>
+      String(item.name || "").trim().toLowerCase() === String(house.head || "").trim().toLowerCase()
+    );
+
+    const name = resident?.name || house.head || "-";
+    if (!resident || !name || name === "-") return name;
+    const prefix = resident.gender === "female" ? "Ibu" : "Bp";
+    return `${prefix} ${name}`;
+  }
+
   function renderQR() {
     const cards = state.db.houses.map((house) => `
       <article class="qr-card">
@@ -1315,7 +1592,7 @@ function renderOfficers() {
         </strong>
 
         <div class="owner-name">
-          ${esc(house.head || "-")}
+          ${esc(getHouseOwnerLabel(house))}
         </div>
 
         <div
@@ -1328,7 +1605,7 @@ function renderOfficers() {
         </div>
 
         <div class="house-region">
-          Wilayah: ${esc(house.wilayah || "Belum ditentukan")}
+          Wilayah: ${esc(normalizeRT(house.wilayah) || "Belum ditentukan")}
         </div>
 
         <p class="qr-caption">
@@ -1436,113 +1713,99 @@ function renderOfficers() {
 
   
 function renderMonitoring() {
-  const todayVisits = state.db.visits.filter(
-    visit => visit.visitDate === todayKey()
-  );
-
-  const visitedIds = new Set(
-    todayVisits.map(visit => visit.houseId)
-  );
-
-  const regionCards = WILAYAH.map((wilayah) => {
-    const houses = state.db.houses.filter(
-      house => house.wilayah === wilayah
-    );
-
-    const visited = houses.filter(
-      house => visitedIds.has(house.id)
-    ).length;
-
-    const total = houses.length;
-    const notVisited = total - visited;
-    const percent = total
-      ? Math.round((visited / total) * 100)
-      : 0;
-
-    return `
-      <section class="panel">
-        <h3>${wilayah}</h3>
-        <div class="stat-value">${percent}%</div>
-
-        <div class="progress-line">
-          <span style="width:${percent}%"></span>
+  const today = todayKey();
+  const todayVisits = state.db.visits.filter(visit => visit.visitDate === today);
+  const visitedIds = new Set(todayVisits.map(visit => visit.houseId));
+  const rtStats = RT_TUGAS.map(rt => {
+    const houses = state.db.houses.filter(h => normalizeRT(h.wilayah) === rt);
+    const visited = houses.filter(h => visitedIds.has(h.id)).length;
+    return { rt, total: houses.length, visited, pending: houses.length - visited };
+  });
+  const total = rtStats.reduce((n, x) => n + x.total, 0);
+  const visited = rtStats.reduce((n, x) => n + x.visited, 0);
+  const pct = total ? Math.round(visited / total * 100) : 0;
+  const pie = `conic-gradient(#0f766e 0 ${pct}%, #e2e8f0 ${pct}% 100%)`;
+  const rows = state.db.houses.map(h => {
+    const v = todayVisits.find(x => x.houseId === h.id);
+    const officer = state.db.officers.find(x => x.id === v?.officerId);
+    return `<tr><td><strong>${esc(h.code || h.id)}</strong></td><td>${esc(h.head || 'Belum ada nama kepala keluarga')}</td><td>${esc(normalizeRT(h.wilayah) || '—')}</td><td>${esc(officer?.name || '—')}</td><td>${esc(v ? formatDateTime(v.createdAt) : '—')}</td><td>${statusPill(v ? 'Sudah Dikunjungi' : 'Belum Dikunjungi', v ? 'success' : 'warning')}</td></tr>`;
+  }).join('');
+  const historyDate = monitoringHistoryDate || today;
+  const history = state.db.visits.filter(v => v.visitDate === historyDate).sort((a,b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+  const historyRows = history.map(v => `<tr><td>${esc(v.visitDate ? formatDate(v.visitDate + 'T00:00:00') : '—')}</td><td>${esc(v.houseCode || getHouse(v.houseId)?.code || '—')}</td><td>${esc(normalizeRT(v.wilayah || getHouse(v.houseId)?.wilayah) || '—')}</td><td>${esc(v.officerName || '—')}</td><td>${esc(formatDateTime(v.createdAt))}</td><td>${esc(rupiah(v.amount))}</td></tr>`).join('');
+  return shell('Monitoring Kunjungan', 'Pantau progres kunjungan rumah berdasarkan RT.', `
+    <div class="stats-grid">${stat('Total Rumah', total, '⌂')}${stat('Sudah Dikunjungi', visited, '✓')}${stat('Belum Dikunjungi', total - visited, '◷')}</div>
+      <div class="panel monitoring-progress-panel">
+        <div class="section-head monitoring-progress-head">
+          <h3>Progress Kunjungan Hari Ini</h3>
+          <span class="monitoring-date-pill">${formatDate()}</span>
         </div>
 
-        <div class="progress-meta">
-          <span>${visited} sudah dikunjungi</span>
-          <span>${total} rumah</span>
+        <div class="monitoring-progress-layout">
+
+          <!-- DIAGRAM PIE -->
+          <div
+            class="monitoring-pie"
+            style="background:${pie}"
+          >
+            <div class="monitoring-pie-center">
+              <strong>${pct}%</strong>
+              <small>Terkunjungi</small>
+            </div>
+          </div>
+
+          <!-- KETERANGAN DAN KARTU RT -->
+          <div class="monitoring-progress-side">
+
+            <div class="monitoring-legend">
+              <div class="monitoring-legend-row">
+                <span class="monitoring-legend-dot visited"></span>
+                <span>
+                  Sudah dikunjungi:
+                  <b>${visited}</b> rumah
+                </span>
+              </div>
+
+              <div class="monitoring-legend-row">
+                <span class="monitoring-legend-dot pending"></span>
+                <span>
+                  Belum dikunjungi:
+                  <b>${total - visited}</b> rumah
+                </span>
+              </div>
+
+              <div class="monitoring-total">
+                Total: ${total} rumah
+              </div>
+            </div>
+
+            <!-- KARTU RT DI SEBELAH KANAN KETERANGAN -->
+            <div class="monitoring-rt-grid">
+              ${rtStats.map(x => `
+                <div class="monitoring-rt-card">
+                  <h3>${x.rt}</h3>
+
+                  <strong>
+                    ${x.total
+                      ? Math.round(x.visited / x.total * 100)
+                      : 0}%
+                  </strong>
+
+                  <p>
+                    ${x.visited} dari ${x.total} rumah dikunjungi ·
+                    ${x.pending} belum
+                  </p>
+                </div>
+              `).join("")}
+            </div>
+
+          </div>
         </div>
-
-        <div class="panel-sub">
-          ${notVisited} rumah belum dikunjungi
-        </div>
-      </section>
-    `;
-  }).join("");
-
-  const rows = state.db.houses.map((house) => {
-    const visit = todayVisits.find(
-      item => item.houseId === house.id
-    );
-
-    const officer = state.db.officers.find(
-      item => item.id === visit?.officerId
-    );
-
-    const visited = visitedIds.has(house.id);
-
-    return `
-      <tr>
-        <td><strong>${esc(house.code)}</strong></td>
-        <td>${esc(house.address)}</td>
-        <td>${esc(house.wilayah || "—")}</td>
-        <td>${esc(officer?.name || "—")}</td>
-        <td>${esc(visit ? formatDateTime(visit.createdAt) : "—")}</td>
-        <td>
-          ${statusPill(
-            visited ? "Sudah Dikunjungi" : "Belum Dikunjungi",
-            visited ? "success" : "warning"
-          )}
-        </td>
-      </tr>
-    `;
-  }).join("");
-
-  const totalHouses = state.db.houses.length;
-  const totalVisited = state.db.houses.filter(
-    house => visitedIds.has(house.id)
-  ).length;
-
-  return shell(
-    "Monitoring Kunjungan",
-    "Pantau progres kunjungan rumah berdasarkan tiga wilayah tugas.",
-    `
-      <div class="stats-grid">
-        ${stat("Total Rumah", totalHouses, "⌂")}
-        ${stat("Sudah Dikunjungi", totalVisited, "✓")}
-        ${stat("Belum Dikunjungi",
-          totalHouses - totalVisited, "◷")}
       </div>
 
-      <div class="section-head">
-        <h3>Progres Setiap Wilayah</h3>
-        ${statusPill(formatDate())}
-      </div>
-
-      <div class="three-col">
-        ${regionCards}
-      </div>
-
-      <div class="panel">
-        <h3>Rincian Kunjungan Rumah</h3>
-        ${table(
-          ["Rumah", "Alamat", "Wilayah", "Petugas",
-           "Waktu Kunjungan", "Status"],
-          rows
-        )}
-      </div>
-    `
-  );
+    <details class="panel" style="margin-top:16px"><summary style="cursor:pointer;font-weight:700;color:#0f766e;padding:4px 0">Rincian Kunjungan Hari Ini <span class="panel-sub"></span></summary><div style="margin-top:16px">${table(['Kode Rumah','Nama Kepala Keluarga','RT','Petugas','Waktu Kunjungan','Status'],rows)}</div></details>
+    <div class="panel"><div class="section-head"><div><h3>Riwayat Kunjungan</h3><p class="panel-sub">Pilih tanggal untuk melihat rincian kunjungan.</p></div><input type="date" id="monitoring-history-date" value="${esc(historyDate)}" style="min-height:40px;padding:8px 12px;border:1px solid #cbd5e1;border-radius:9px"></div>${table(['Tanggal','Rumah','RT','Petugas','Waktu Scan','Jumlah Jimpitan'],historyRows,'Tidak ada kunjungan pada tanggal ini.')}</div>
+  `);
 }
 
   // =========================================================
@@ -1693,117 +1956,132 @@ async function deleteVisitRecord(visitId) {
   // ADMIN: RIWAYAT VERIFIKASI
   // =========================================================
 
+  let selectedVerificationHistoryDate = "";
+
   function renderVerificationHistory() {
-  const payments = (state.db.payments || [])
-    .slice()
-    .sort((a, b) => {
-      const dateA = a.managerConfirmedAt || a.createdAt || "";
-      const dateB = b.managerConfirmedAt || b.createdAt || "";
+    const role = state.user?.role;
+    let payments = (state.db.payments || []).slice();
 
-      return new Date(dateB) - new Date(dateA);
-    });
+    // Batasi data sesuai hak akses masing-masing role.
+    if (role === "petugas") {
+      const uid = String(state.user.uid || state.user.id || "");
+      payments = payments.filter(item => String(item.officerId || "") === uid);
+    } else if (role === "warga") {
+      payments = payments.filter(item =>
+        String(item.houseId || "") === String(state.user.houseId || "")
+      );
+    } else if (role === "pengurus") {
+      const allowed = getPengurusWilayahTugas();
+      payments = payments.filter(item =>
+        allowed.includes(normalizeRT(item.wilayah))
+      );
+    }
 
-  const rows = payments.map(payment => {
-    const isVerified =
-      payment.status === "terverifikasi" ||
-      payment.managerConfirmed === true;
+    const selectedDate = selectedVerificationHistoryDate;
 
-      const managerProfile = (state.db.users || []).find(user => {
-      const userId = String(user.uid || user.id || "");
-      const confirmedBy = String(payment.managerConfirmedBy || "");
+    // Riwayat hanya ditampilkan setelah tanggal dipilih.
+    if (selectedDate) {
+      payments = payments.filter(payment =>
+        String(payment.paymentDate || payment.createdAt?.slice(0, 10) || "") === selectedDate
+      );
+    } else {
+      payments = [];
+    }
 
-      return userId === confirmedBy;
-    });
+    payments.sort((a, b) =>
+      String(b.managerConfirmedAt || b.createdAt || "").localeCompare(
+        String(a.managerConfirmedAt || a.createdAt || "")
+      )
+    );
 
-    const verifiedByName =
-      payment.managerConfirmedName ||
-      managerProfile?.name ||
-      managerProfile?.displayName ||
-      payment.managerConfirmedBy ||
-      "Nama belum tersimpan";
+    const verifiedCount = payments.filter(payment =>
+      payment.status === "terverifikasi" || payment.managerConfirmed === true
+    ).length;
+    const pendingCount = payments.length - verifiedCount;
 
-    const date = payment.paymentDate
-      ? payment.paymentDate + "T00:00:00"
-      : payment.createdAt;
+    const rows = payments.map(payment => {
+      const isVerified =
+        payment.status === "terverifikasi" || payment.managerConfirmed === true;
 
-    return `
-      <tr>
-        <td>
-          ${esc(formatDateTime(payment.createdAt || payment.paymentDate))}
-        </td>
+      const managerProfile = (state.db.users || []).find(user =>
+        String(user.uid || user.id || "") === String(payment.managerConfirmedBy || "")
+      );
 
-        <td>
-          ${esc(payment.houseCode || payment.houseId || "—")}
-        </td>
+      const verifiedByName =
+        payment.managerConfirmedName ||
+        managerProfile?.name ||
+        managerProfile?.displayName ||
+        "—";
 
-        <td>
-          ${esc(payment.officerName || "—")}
-        </td>
-
-        <td>
-          ${esc(rupiah(payment.amount))}
-        </td>
-
-        <td>
-          ${statusPill(
+      return `
+        <tr>
+          <td>${esc(formatDate(payment.paymentDate || payment.createdAt?.slice(0, 10)))}</td>
+          <td>${esc(payment.houseCode || getHouse(payment.houseId)?.code || "—")}</td>
+          <td>${esc(payment.officerName || "—")}</td>
+          <td>${esc(rupiah(payment.amount))}</td>
+          <td>${statusPill(
             isVerified ? "Terverifikasi" : "Menunggu Verifikasi",
             isVerified ? "success" : "warning"
-          )}
-        </td>
-
-        <td>
-          ${esc(isVerified ? verifiedByName : "—")}
-        </td>
-
-        <td>
-          ${esc(
+          )}</td>
+          <td>${esc(isVerified ? verifiedByName : "—")}</td>
+          <td>${esc(
             isVerified && payment.managerConfirmedAt
               ? formatDateTime(payment.managerConfirmedAt)
               : "—"
-          )}
-        </td>
-      </tr>
-    `;
-  }).join("");
+          )}</td>
+        </tr>
+      `;
+    }).join("");
 
-  return shell(
-    "Riwayat Verifikasi",
-    "Riwayat status verifikasi setoran jimpitan oleh Pengurus.",
-    `
-      <div class="panel">
-        <div class="section-head">
-          <div>
-            <h3>Riwayat Verifikasi Setoran</h3>
-            <p class="panel-sub">
-              Menampilkan status verifikasi setiap transaksi jimpitan.
-            </p>
+    const historyContent = selectedDate
+      ? `
+          <div class="stats-grid">
+            ${stat("Total Transaksi", payments.length, "▤")}
+            ${stat("Terverifikasi", verifiedCount, "✓")}
+            ${stat("Menunggu Verifikasi", pendingCount, "◷")}
           </div>
-          ${statusPill(
-            `${payments.filter(p =>
-              p.status === "terverifikasi" ||
-              p.managerConfirmed === true
-            ).length} terverifikasi`,
-            "success"
+          ${table(
+            ["Tanggal Scan", "Rumah", "Petugas", "Jumlah", "Status Verifikasi", "Diverifikasi Oleh", "Waktu Verifikasi"],
+            rows,
+            "Tidak ada riwayat verifikasi pada tanggal ini."
           )}
-        </div>
+        `
+      : `
+          <div class="empty-state">
+            <div style="font-size:28px;margin-bottom:8px">◷</div>
+            <strong>Pilih tanggal riwayat</strong>
+            <p class="panel-sub">Riwayat verifikasi akan ditampilkan setelah tanggal dipilih.</p>
+          </div>
+        `;
 
-        ${table(
-          [
-            "Tanggal",
-            "Rumah",
-            "Petugas",
-            "Jumlah",
-            "Status Verifikasi",
-            "Diverifikasi Oleh",
-            "Waktu Verifikasi"
-          ],
-          rows,
-          "Belum ada riwayat setoran."
-        )}
-      </div>
-    `
-  );
-}
+    return shell(
+      "Riwayat Verifikasi",
+      "Pilih tanggal untuk melihat status verifikasi setoran jimpitan.",
+      `
+        <div class="panel">
+          <div class="section-head">
+            <div>
+              <h3>Filter Tanggal Riwayat</h3>
+              <p class="panel-sub">Tampilkan riwayat berdasarkan tanggal pemindaian QR.</p>
+            </div>
+            ${selectedDate ? statusPill(`${payments.length} transaksi`) : ""}
+          </div>
+
+          <div class="form-group" style="max-width:280px;margin-bottom:20px">
+            <label for="verificationHistoryDate">Tanggal riwayat</label>
+            <input
+              type="date"
+              id="verificationHistoryDate"
+              class="field-control"
+              value="${esc(selectedDate)}"
+            >
+          </div>
+
+          ${historyContent}
+        </div>
+      `
+    );
+  }
 
   // ------------------------- ADMIN: PERMINTAAN AKUN -------------------------
 
@@ -2002,6 +2280,172 @@ async function rejectAccount(uid) {
   }
 }
   
+let selectedJimpitanHistoryDate = "";
+
+function renderJimpitanHistory() {
+  const selectedDate = selectedJimpitanHistoryDate;
+  let payments = (state.db.payments || []).slice();
+  const role = state.user?.role;
+
+  if (role === "petugas") {
+    const uid = String(state.user.uid || state.user.id || "");
+    payments = payments.filter(item => String(item.officerId || "") === uid);
+  } else if (role === "warga") {
+    payments = payments.filter(item => String(item.houseId || "") === String(state.user.houseId || ""));
+  } else if (role === "pengurus") {
+    const allowed = getPengurusWilayahTugas();
+    payments = payments.filter(item => allowed.includes(normalizeRT(item.wilayah)));
+  }
+
+  // Riwayat baru ditampilkan setelah pengguna memilih tanggal.
+  if (selectedDate) {
+    payments = payments.filter(item =>
+      String(item.paymentDate || item.createdAt?.slice(0, 10) || "") === selectedDate
+    );
+  } else {
+    payments = [];
+  }
+
+  payments.sort((a, b) =>
+    String(b.paymentDate || b.createdAt || "").localeCompare(String(a.paymentDate || a.createdAt || ""))
+  );
+
+  const rows = payments.map(payment => {
+    const verified = payment.managerConfirmed === true || payment.status === "terverifikasi";
+    const submitted = payment.officerSubmitted === true || verified;
+    return `<tr><td>${esc(formatDate(payment.paymentDate || payment.createdAt?.slice(0, 10)))}</td><td>${esc(payment.houseCode || getHouse(payment.houseId)?.code || "—")}</td><td>${esc(payment.officerName || "—")}</td><td>${esc(payment.wilayah || "—")}</td><td>${esc(rupiah(payment.amount))}</td><td>${statusPill(verified ? "Terverifikasi" : submitted ? "Menunggu verifikasi" : "Belum disetorkan", verified ? "success" : "warning")}</td></tr>`;
+  }).join("");
+
+  const historyContent = selectedDate
+    ? table(["Tanggal Scan", "Rumah", "Petugas", "Wilayah", "Jumlah", "Status"], rows, "Tidak ada riwayat jimpitan pada tanggal ini.")
+    : `<div class="empty-state">Silakan pilih tanggal untuk melihat riwayat jimpitan.</div>`;
+
+  return shell(
+    "Riwayat Jimpitan",
+    "Pilih tanggal untuk melihat catatan jimpitan sesuai tanggal pemindaian QR.",
+    `<div class="panel">
+      <div class="section-head">
+        <h3>Filter Tanggal Riwayat</h3>
+        ${selectedDate ? statusPill(`${payments.length} transaksi`) : ""}
+      </div>
+      <div class="form-group" style="max-width:280px">
+        <label for="jimpitanHistoryDate">Tanggal riwayat</label>
+        <input type="date" id="jimpitanHistoryDate" class="field-control" value="${esc(selectedDate)}">
+      </div>
+      ${historyContent}
+    </div>`
+  );
+}
+
+
+function formatEventDate(value) {
+  if (!value) return "Belum ditentukan";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return String(value);
+  return date.toLocaleString("id-ID", { day: "2-digit", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" });
+}
+
+function eventAudienceLabel(audience) {
+  return ({ all: "Seluruh warga", rt1: "RT 1", rt2: "RT 2", petugas: "Petugas", pengurus: "Pengurus" })[audience || "all"] || "Seluruh warga";
+}
+
+function getVisibleEvents(user = state.user) {
+  const house = user?.houseId ? getHouse(user.houseId) : null;
+  const userRT = normalizeRT(user?.wilayahTugas || user?.wilayah || house?.wilayah);
+  return (state.db.events || []).filter(item => {
+    if (item.status === "cancelled") return false;
+    if (user?.role === "admin") return true;
+    const audience = item.audience || "all";
+    if (audience === "all") return true;
+    if (audience === "petugas" && user?.role === "petugas") return true;
+    if (audience === "pengurus" && user?.role === "pengurus") return true;
+    if (audience === "rt1" && userRT === "RT 1") return true;
+    if (audience === "rt2" && userRT === "RT 2") return true;
+    return false;
+  }).sort((a,b) => new Date(a.startAt || 0) - new Date(b.startAt || 0));
+}
+
+function renderEventsManagement() {
+  const events = (state.db.events || []).slice().sort((a,b) => new Date(a.startAt || 0) - new Date(b.startAt || 0));
+  return `
+    <div class="page-heading">
+      <div><h2>Kalender Kegiatan</h2><p>Informasi agenda dan kegiatan kampung.</p></div>
+      <button type="button" class="btn btn-primary" data-event-add>＋ Tambah Kegiatan</button>
+    </div>
+    <div class="card"><div class="table-responsive"><table class="data-table">
+      <thead><tr><th>Nama Kegiatan</th><th>Waktu</th><th>Lokasi</th><th>Ditujukan</th><th>Status</th><th>Aksi</th></tr></thead>
+      <tbody>${events.length ? events.map(item => `<tr>
+        <td><strong>${esc(item.title || "-")}</strong><br><small>${esc(item.description || "")}</small></td>
+        <td>${esc(formatEventDate(item.startAt))}${item.endAt ? `<br>s.d. ${esc(formatEventDate(item.endAt))}` : ""}</td>
+        <td>${esc(item.location || "-")}</td><td>${esc(eventAudienceLabel(item.audience))}</td>
+        <td>${item.status === "completed" ? "Selesai" : item.status === "cancelled" ? "Dibatalkan" : "Akan datang"}</td>
+        <td><button class="btn btn-secondary btn-small" data-event-edit="${esc(item.id)}">Edit</button> <button class="btn btn-danger btn-small" data-event-delete="${esc(item.id)}">Hapus</button></td>
+      </tr>`).join("") : `<tr><td colspan="6" class="text-center">Belum ada kegiatan.</td></tr>`}</tbody>
+    </table></div></div>`;
+}
+
+function openEventEditor(id = "") {
+  const item = (state.db.events || []).find(event => event.id === id) || {};
+  const localDate = value => {
+    if (!value) return "";
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? "" : new Date(date.getTime() - date.getTimezoneOffset()*60000).toISOString().slice(0,16);
+  };
+  document.getElementById("rukunEventEditor")?.remove();
+  const overlay = document.createElement("div");
+  overlay.id = "rukunEventEditor";
+  overlay.className = "rukun-login-notice-overlay";
+  overlay.innerHTML = `<section class="rukun-login-notice rukun-event-editor"><h2>${id ? "Edit Kegiatan" : "Tambah Kegiatan"}</h2>
+    <form id="rukunEventForm" class="rukun-event-form">
+      <label>Nama kegiatan<input name="title" required maxlength="120" value="${esc(item.title || "")}"></label>
+      <label>Deskripsi<textarea name="description" rows="3">${esc(item.description || "")}</textarea></label>
+      <label>Waktu mulai<input type="datetime-local" name="startAt" required value="${esc(localDate(item.startAt))}"></label>
+      <label>Waktu selesai<input type="datetime-local" name="endAt" value="${esc(localDate(item.endAt))}"></label>
+      <label>Lokasi<input name="location" maxlength="120" value="${esc(item.location || "")}"></label>
+      <label>Ditujukan kepada<select name="audience">
+        <option value="all" ${(!item.audience || item.audience === "all") ? "selected" : ""}>Seluruh warga</option>
+        <option value="rt1" ${item.audience === "rt1" ? "selected" : ""}>RT 1</option>
+        <option value="rt2" ${item.audience === "rt2" ? "selected" : ""}>RT 2</option>
+        <option value="petugas" ${item.audience === "petugas" ? "selected" : ""}>Petugas</option>
+        <option value="pengurus" ${item.audience === "pengurus" ? "selected" : ""}>Pengurus</option>
+      </select></label>
+      <label>Status<select name="status"><option value="upcoming" ${(!item.status || item.status === "upcoming") ? "selected" : ""}>Akan datang</option><option value="completed" ${item.status === "completed" ? "selected" : ""}>Selesai</option><option value="cancelled" ${item.status === "cancelled" ? "selected" : ""}>Dibatalkan</option></select></label>
+      <div class="rukun-event-actions"><button type="button" class="btn btn-danger btn-small" data-event-close>Batal</button><button type="submit" class="btn-edit-pengurus">Save</button></div>
+    </form></section>`;
+  document.body.appendChild(overlay);
+  overlay.querySelector("[data-event-close]").addEventListener("click", () => overlay.remove());
+  overlay.addEventListener("click", event => { if (event.target === overlay) overlay.remove(); });
+  overlay.querySelector("form").addEventListener("submit", async event => {
+    event.preventDefault();
+    const values = Object.fromEntries(new FormData(event.currentTarget).entries());
+    if (values.endAt && new Date(values.endAt) < new Date(values.startAt)) return alert("Waktu selesai tidak boleh lebih awal dari waktu mulai.");
+    const data = { title: values.title.trim(), description: values.description.trim(), startAt: new Date(values.startAt).toISOString(), endAt: values.endAt ? new Date(values.endAt).toISOString() : "", location: values.location.trim(), audience: values.audience, status: values.status, updatedAt: new Date().toISOString() };
+    try {
+      if (id) await update(ref(database, `events/${id}`), data);
+      else { const newRef = push(ref(database, "events")); await set(newRef, { ...data, createdAt: new Date().toISOString(), createdBy: state.user?.uid || state.user?.id || "" }); }
+      overlay.remove(); await loadFirebaseData(); renderPage("Kalender Kegiatan");
+      if (typeof showRukunToast === "function") showRukunToast("Berhasil", "Kegiatan berhasil disimpan.", "success");
+    } catch (error) { console.error(error); alert("Gagal menyimpan kegiatan. Periksa koneksi dan Firebase Security Rules."); }
+  });
+}
+
+function installEventHandlers() {
+  if (document.documentElement.dataset.rukunEventsReady) return;
+  document.documentElement.dataset.rukunEventsReady = "1";
+  document.addEventListener("click", async event => {
+    const add = event.target.closest("[data-event-add]");
+    if (add && state.user?.role === "admin") { openEventEditor(); return; }
+    const edit = event.target.closest("[data-event-edit]");
+    if (edit && state.user?.role === "admin") { openEventEditor(edit.dataset.eventEdit); return; }
+    const del = event.target.closest("[data-event-delete]");
+    if (del && state.user?.role === "admin") {
+      if (!confirm("Hapus kegiatan ini?")) return;
+      try { await remove(ref(database, `events/${del.dataset.eventDelete}`)); await loadFirebaseData(); renderPage("Kalender Kegiatan"); }
+      catch (error) { console.error(error); alert("Gagal menghapus kegiatan. Periksa Firebase Security Rules."); }
+    }
+  });
+}
+
 function renderAdmin(page) {
   let html;
 
@@ -2040,6 +2484,14 @@ function renderAdmin(page) {
 
     case "Riwayat Verifikasi":
       html = renderVerificationHistory();
+      break;
+
+    case "Riwayat Jimpitan":
+      html = renderJimpitanHistory();
+      break;
+
+    case "Kalender Kegiatan":
+      html = renderEventsManagement();
       break;
 
     default:
@@ -2127,13 +2579,17 @@ function renderAdmin(page) {
   // =========================================================
 
   function renderPengurus(page) {
+    if (page === "Data Warga") {
+      return renderResidents(true, getPengurusWilayahTugas());
+    }
+
     if (page === "Verifikasi Setoran") {
   // Ambil pembayaran yang belum diverifikasi
  const allowedRegions = getPengurusWilayahTugas();
   const pending = (state.db.payments || []).filter(
   payment =>
     isPendingManagerVerification(payment) &&
-    allowedRegions.includes(normalizeWilayah(payment.wilayah))
+    allowedRegions.includes(normalizeRT(payment.wilayah))
   );
 
   // Kelompokkan pembayaran berdasarkan tanggal jimpitan
@@ -2248,6 +2704,10 @@ function renderAdmin(page) {
     `
   );
 }
+
+    if (page === "Riwayat Jimpitan") {
+      return renderJimpitanHistory();
+    }
 
     if (page === "Riwayat Verifikasi") {
       return renderVerificationHistory();
@@ -2377,11 +2837,23 @@ const pending = pendingPayments.length;
   }
 
   function renderExpenses() {
-    const rows = state.db.expenses.map((item) => `
+    const canManageExpense = state.user?.role === "pengurus";
+
+    const rows = (state.db.expenses || []).map((item) => `
       <tr>
         <td>${esc(formatDateTime(item.createdAt))}</td>
-        <td>${esc(item.description)}</td>
+        <td>${esc(item.description || "—")}</td>
         <td>${esc(rupiah(item.amount))}</td>
+        ${canManageExpense ? `
+          <td>
+            <div class="table-actions">
+              <button class="btn-edit-pengurus"
+                data-edit="expense" data-id="${esc(item.id)}">✎ Edit</button>
+              <button class="btn btn-danger btn-sm"
+                data-delete="expense" data-id="${esc(item.id)}">🗑 Hapus</button>
+            </div>
+          </td>
+        ` : ""}
       </tr>
     `).join("");
 
@@ -2389,14 +2861,22 @@ const pending = pendingPayments.length;
       "Pengeluaran",
       "Catat dan pantau penggunaan kas jimpitan.",
       `
-        <div class="toolbar">
-          <button class="btn btn-primary" data-modal="expense">
-            ＋ Tambah Pengeluaran
-          </button>
-        </div>
+        ${canManageExpense ? `
+          <div class="toolbar">
+            <button class="btn btn-primary" data-modal="expense">
+              ＋ Tambah Pengeluaran
+            </button>
+          </div>
+        ` : ""}
 
         <div class="panel">
-          ${table(["Waktu", "Keterangan", "Jumlah"], rows)}
+          ${table(
+            canManageExpense
+              ? ["Waktu", "Keterangan", "Jumlah", "Aksi"]
+              : ["Waktu", "Keterangan", "Jumlah"],
+            rows,
+            "Belum ada data pengeluaran."
+          )}
         </div>
       `
     );
@@ -2429,7 +2909,7 @@ function getDailyFinanceData(dateKey = getLocalDateKey(), wilayahFilter = null) 
   const allowedRegions = getPengurusWilayahTugas();
   const selectedRegions = wilayahFilter
     ? [wilayahFilter]
-    : (state.user?.role === "pengurus" ? allowedRegions : [...WILAYAH]);
+    : (state.user?.role === "pengurus" ? allowedRegions : [...RT_TUGAS]);
   const payments = (state.db.payments || []).filter(payment => {
     const paymentDate = getFinanceDateKey(
       payment.paymentDate || payment.createdAt
@@ -2437,7 +2917,7 @@ function getDailyFinanceData(dateKey = getLocalDateKey(), wilayahFilter = null) 
 
     return (
       paymentDate === dateKey &&
-      selectedRegions.includes(payment.wilayah) &&
+      selectedRegions.includes(normalizeRT(payment.wilayah)) &&
       (
         payment.status === "terverifikasi" ||
         payment.managerConfirmed === true
@@ -2503,7 +2983,7 @@ function getDailyFinanceData(dateKey = getLocalDateKey(), wilayahFilter = null) 
   }
 
   const regionBreakdown = selectedRegions.map(region => {
-    const regionPayments = payments.filter(payment => payment.wilayah === region);
+    const regionPayments = payments.filter(payment => normalizeRT(payment.wilayah) === region);
     return {
       wilayah: region,
       payments: regionPayments,
@@ -2512,26 +2992,11 @@ function getDailyFinanceData(dateKey = getLocalDateKey(), wilayahFilter = null) 
     };
   });
 
-  const officerSignatures = selectedRegions.map(region => {
-  const regionPayments = payments.filter(
-    payment => payment.wilayah === region
-  );
-
-  const hasActivity = regionPayments.length > 0;
-
-  return {
+  const officerSignatures = selectedRegions.map(region => ({
     wilayah: region,
     label: `Petugas ${region}`,
-    hasActivity,
-    names: hasActivity
-      ? [...new Set(
-          regionPayments
-            .map(payment => payment.officerName)
-            .filter(Boolean)
-        )]
-      : []
-  };
-});
+    names: [...new Set(payments.filter(payment => normalizeRT(payment.wilayah) === region).map(payment => payment.officerName).filter(Boolean))]
+  }));
 
   return {
     dateKey,
@@ -2569,11 +3034,12 @@ function getDailyFinanceData(dateKey = getLocalDateKey(), wilayahFilter = null) 
         <div class="panel">
           <div class="section-head">
             <div>
-              <h3>Rekap per Wilayah</h3>
+              <h3>Rekap per RT</h3>
+              <p class="panel-sub">Rincian pemasukan dikelompokkan berdasarkan RT.</p>
             </div>
           </div>
           ${table(
-            ["Wilayah", "Jumlah Transaksi", "Total Pemasukan"],
+            ["RT", "Jumlah Transaksi", "Total Pemasukan"],
             (report.regionBreakdown || []).map(region => `
               <tr>
                 <td>${esc(region.wilayah)}</td>
@@ -2882,24 +3348,16 @@ function buildDailyReportHTML(report) {
 
         <!-- TANDA TANGAN PETUGAS PER WILAYAH -->
         ${(report.officerSignatures || []).map(signature => `
-  <div style="flex:1;min-width:0">
-    <strong>${esc(signature.label)}</strong>
-            ${signature.hasActivity ? `
-              <div style="height:85px;display:flex;justify-content:center;align-items:center">
-                <svg width="150" height="65" viewBox="0 0 170 65" xmlns="http://www.w3.org/2000/svg">
-                  <path d="M8 40 C18 10 25 18 28 42 C35 55 45 8 52 25 C58 42 60 50 70 32 C78 12 86 14 84 40 C95 55 103 18 112 27 C120 40 126 48 138 27 C146 12 153 19 162 12" fill="none" stroke="#0f766e" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
-                  <path d="M20 52 Q85 59 150 48" fill="none" stroke="#0f766e" stroke-width="1.5"/>
-                </svg>
-              </div>
-            ` : `
-              <div style="height:85px"></div>
-            `}
-
+          <div style="flex:1;min-width:0">
+            <strong>${esc(signature.label)}</strong>
+            <div style="height:85px;display:flex;justify-content:center;align-items:center">
+              <svg width="150" height="65" viewBox="0 0 170 65" xmlns="http://www.w3.org/2000/svg">
+                <path d="M8 40 C18 10 25 18 28 42 C35 55 45 8 52 25 C58 42 60 50 70 32 C78 12 86 14 84 40 C95 55 103 18 112 27 C120 40 126 48 138 27 C146 12 153 19 162 12" fill="none" stroke="#0f766e" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+                <path d="M20 52 Q85 59 150 48" fill="none" stroke="#0f766e" stroke-width="1.5"/>
+              </svg>
+            </div>
             <div style="border-top:1px solid #64748b;padding-top:8px;font-weight:bold">
-              ${signature.hasActivity
-                ? signature.names.map(name => esc(name)).join(", ")
-                : ""
-              }
+              ${signature.names.map(name => esc(name)).join(", ") || "Petugas " + esc(signature.wilayah)}
             </div>
           </div>
         `).join("")}
@@ -3189,7 +3647,11 @@ function buildDailyReportHTML(report) {
   // =========================================================
   // ROLE PETUGAS JIMPITAN
   // =========================================================
-  function renderPetugas(page) { 
+  function renderPetugas(page) {
+    if (page === "Data Warga") {
+      return renderResidents(true, getPetugasRT() ? [getPetugasRT()] : []);
+    }
+
     if (page === "Scan QR") {
       // Setiap membuka halaman scan, wajib melakukan validasi QR baru.
       pendingJimpitan = null;
@@ -3198,14 +3660,14 @@ function buildDailyReportHTML(report) {
         "Pindai QR rumah sesuai wilayah tugas kamu.",
         `
           <div class="stats-grid">
-            ${stat("Wilayah Tugas", esc(state.user.wilayah || "Belum diatur"), "⌂")}
+            ${stat("Wilayah Tugas", esc(getPetugasRT() || "Belum diatur"), "⌂")}
             ${stat("Tanggal", formatDate(), "◷")}
           </div>
 
           <section class="panel">
             <div class="section-head">
               <h3>Pemindai QR Rumah</h3>
-              ${statusPill(state.user.wilayah || "Wilayah belum diatur", "info")}
+              ${statusPill(getPetugasRT() || "Wilayah belum diatur", "info")}
             </div>
 
             <p class="panel-sub">
@@ -3213,8 +3675,23 @@ function buildDailyReportHTML(report) {
               Pastikan rumah berada di wilayah tugas kamu.
             </p>
 
-            <div id="qr-reader"
-              style="width:100%;max-width:520px;margin:20px auto">
+            <div class="rukun-qr-camera-wrap">
+              <div id="qr-reader"></div>
+              <button
+                class="rukun-qr-torch"
+                id="toggleQrTorch"
+                type="button"
+                disabled
+                aria-label="Nyalakan flash kamera"
+                aria-pressed="false"
+                title="Flash kamera"
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M8 2h8l-1 8H9L8 2Z" />
+                  <path d="m9 10-2 11h10l-2-11" />
+                  <path d="M10 14h4" />
+                </svg>
+              </button>
             </div>
 
             <div id="scanMessage" class="info-banner">
@@ -3243,22 +3720,22 @@ function buildDailyReportHTML(report) {
             </p>
 
             <div class="info-banner success" style="margin-bottom:18px">
-              <strong>Identitas Rumah</strong>
+              <strong>Nama Pemilik Rumah</strong>
               <div id="jimpitanHouseInfo">-</div>
             </div>
 
             <div class="form-group">
               <input
-                type="number"
+                type="text"
                 id="jimpitanAmount"
                 class="field-control"
-                placeholder="Contoh: 2000"
-                min="1"
-                step="1"
+                placeholder="Contoh: 2000, 0, atau -"
+                inputmode="numeric"
+                autocomplete="off"
                 required
               >
               <small class="field-hint">
-                Masukkan nominal uang yang diterima dari warga.
+                Isi nominal yang diterima. Jika tidak ada jimpitan, masukkan 0 atau tanda -.
               </small>
             </div>
 
@@ -3295,6 +3772,10 @@ function buildDailyReportHTML(report) {
           </section>
         `
       );
+    }
+
+    if (page === "Riwayat Jimpitan") {
+      return renderJimpitanHistory();
     }
 
     if (page === "Riwayat Kunjungan") {
@@ -3342,78 +3823,58 @@ function buildDailyReportHTML(report) {
 
     if (page === "Setoran") {
       const officerId = String(state.user?.uid || state.user?.id || "");
-      const today = todayKey();
-      const todayPayments = (state.db.payments || [])
-        .filter(payment =>
-          String(payment.officerId || "") === officerId &&
-          String(payment.paymentDate || payment.createdAt?.slice(0, 10) || "") === today
-        )
-        .sort((a, b) => String(a.createdAt || "").localeCompare(String(b.createdAt || "")));
-
-      const totalToday = todayPayments.reduce(
-        (sum, payment) => sum + Number(payment.amount || 0), 0
+      const officerPayments = (state.db.payments || []).filter(payment =>
+        String(payment.officerId || "") === officerId
       );
-      const submitted = todayPayments.length > 0 && todayPayments.every(
-        payment => payment.officerSubmitted === true || payment.managerConfirmed === true
-      );
-      const detailRows = todayPayments.map((payment, index) => `
-        <tr>
-          <td>${index + 1}</td>
-          <td>${esc(payment.houseCode || getHouse(payment.houseId)?.code || "—")}</td>
-          <td>${esc(formatDateTime(payment.createdAt))}</td>
-          <td>${esc(payment.note || "—")}</td>
-          <td><strong>${esc(rupiah(payment.amount))}</strong></td>
-        </tr>
-      `).join("");
+      const pendingByDate = {};
+      officerPayments.filter(payment =>
+        payment.officerSubmitted !== true && payment.managerConfirmed !== true &&
+        !["terverifikasi", "verified", "ditolak", "dibatalkan"].includes(String(payment.status || "").toLowerCase())
+      ).forEach(payment => {
+        const dateKey = String(payment.paymentDate || payment.createdAt?.slice(0, 10) || "Tanggal tidak diketahui");
+        (pendingByDate[dateKey] ||= []).push(payment);
+      });
+      const pendingDates = Object.keys(pendingByDate).sort((a, b) => b.localeCompare(a));
+      const pendingSections = pendingDates.map(dateKey => {
+        const payments = pendingByDate[dateKey];
+        const total = payments.reduce((sum, payment) => sum + Number(payment.amount || 0), 0);
+        const rows = payments.map((payment, index) => `
+          <tr><td>${index + 1}</td><td>${esc(payment.houseCode || getHouse(payment.houseId)?.code || "—")}</td><td>${esc(formatDateTime(payment.createdAt))}</td><td>${esc(payment.note || "—")}</td><td><strong>${esc(rupiah(payment.amount))}</strong></td></tr>
+        `).join("");
+        return `
+          <div class="panel">
+            <div class="section-head">
+              <div><h3>Jimpitan tanggal ${esc(dateKey === "Tanggal tidak diketahui" ? dateKey : formatDate(dateKey + "T00:00:00"))}</h3><p class="panel-sub">${payments.length} transaksi belum disetorkan</p></div>
+              ${statusPill("Belum disetorkan", "warning")}
+            </div>
+            ${table(["No", "Rumah", "Waktu Scan", "Keterangan", "Jumlah"], rows)}
+            <div class="toolbar" style="justify-content:flex-end;margin-top:18px">
+              <strong style="margin-right:auto">Total: ${esc(rupiah(total))}</strong>
+              <button type="button" class="btn btn-primary" data-submit-daily-deposit="${esc(dateKey)}">Setorkan ${esc(rupiah(total))}</button>
+            </div>
+          </div>
+        `;
+      }).join("");
 
-      const history = (state.db.payments || [])
-        .filter(payment => String(payment.officerId || "") === officerId &&
-          String(payment.paymentDate || payment.createdAt?.slice(0, 10) || "") !== today &&
-          (payment.officerSubmitted === true || payment.managerConfirmed === true))
-        .sort((a, b) => String(b.paymentDate || b.createdAt || "").localeCompare(String(a.paymentDate || a.createdAt || "")));
+      const history = officerPayments.filter(payment =>
+        payment.officerSubmitted === true || payment.managerConfirmed === true ||
+        ["terverifikasi", "verified"].includes(String(payment.status || "").toLowerCase())
+      ).sort((a, b) => String(b.paymentDate || b.createdAt || "").localeCompare(String(a.paymentDate || a.createdAt || "")));
       const historyRows = history.map(payment => `
-        <tr>
-          <td>${esc(formatDate(payment.paymentDate || payment.createdAt?.slice(0, 10)))}</td>
-          <td>${esc(payment.houseCode || "—")}</td>
-          <td>${esc(rupiah(payment.amount))}</td>
-          <td>${statusPill(payment.managerConfirmed === true ? "Diterima Pengurus" : "Sudah disetorkan", payment.managerConfirmed === true ? "success" : "warning")}</td>
-        </tr>
+        <tr><td>${esc(formatDate(payment.paymentDate || payment.createdAt?.slice(0, 10)))}</td><td>${esc(payment.houseCode || "—")}</td><td>${esc(rupiah(payment.amount))}</td><td>${statusPill(payment.managerConfirmed === true || payment.status === "terverifikasi" ? "Diterima Pengurus" : "Menunggu verifikasi", payment.managerConfirmed === true || payment.status === "terverifikasi" ? "success" : "warning")}</td></tr>
       `).join("");
 
       return shell(
         "Setoran",
-        "Rincian jimpitan hari ini dihitung otomatis dari hasil scan QR dan pencatatan kunjungan.",
+        "Semua jimpitan yang belum disetorkan tetap tersedia, termasuk hasil scan hari sebelumnya.",
         `
           <div class="stats-grid">
-            ${stat("Tanggal", formatDate(today), "◷")}
-            ${stat("Rumah Dikunjungi", todayPayments.length, "⌂")}
-            ${stat("Total Jimpitan Hari Ini", rupiah(totalToday), "Rp")}
+            ${stat("Tanggal", formatDate(), "◷")}
+            ${stat("Belum Disetorkan", pendingDates.reduce((sum, date) => sum + pendingByDate[date].length, 0), "⌂")}
+            ${stat("Total Belum Disetorkan", rupiah(pendingDates.reduce((sum, date) => sum + pendingByDate[date].reduce((a, p) => a + Number(p.amount || 0), 0), 0)), "Rp")}
           </div>
-
-          <div class="panel">
-            <div class="section-head">
-              <div>
-                <h3>Rincian Pendapatan Hari Ini</h3>
-                <p class="panel-sub">Data otomatis diambil dari pencatatan QR Petugas hari ini.</p>
-              </div>
-              ${statusPill(submitted ? "Sudah disetorkan" : "Belum disetorkan", submitted ? "success" : "warning")}
-            </div>
-            ${table(
-              ["No", "Rumah", "Waktu Kunjungan", "Keterangan", "Jumlah"],
-              detailRows,
-              "Belum ada kunjungan dan pencatatan jimpitan hari ini."
-            )}
-            <div class="toolbar" style="justify-content:flex-end;margin-top:18px">
-              <button type="button" class="btn btn-primary" data-submit-daily-deposit ${todayPayments.length === 0 || submitted ? "disabled" : ""}>
-                ${submitted ? "✓ Sudah Disetorkan" : "Setorkan " + esc(rupiah(totalToday))}
-              </button>
-            </div>
-          </div>
-
-          <div class="panel">
-            <h3>Riwayat Setoran</h3>
-            ${table(["Tanggal", "Rumah", "Jumlah", "Status"], historyRows, "Belum ada riwayat setoran sebelumnya.")}
-          </div>
+          ${pendingSections || `<div class="panel"><div class="section-head"><h3>Setoran Jimpitan</h3><span class="status-pill">Tidak ada setoran tertunda</span></div><div class="empty-state">Belum ada jimpitan yang menunggu untuk disetorkan.</div><p class="panel-sub">Setelah melakukan scan QR dan menyimpan pencatatan, tombol Setorkan akan muncul sesuai tanggal jimpitan.</p></div>`}
+          <div class="panel"><h3>Riwayat Setoran</h3>${table(["Tanggal Jimpitan", "Rumah", "Jumlah", "Status"], historyRows, "Belum ada riwayat setoran.")}</div>
         `
       );
     }
@@ -3453,6 +3914,10 @@ function buildDailyReportHTML(report) {
   // =========================================================
 
   function renderWarga(page) {
+    if (page === "Riwayat Jimpitan") {
+      return renderJimpitanHistory();
+    }
+
     if (page === "Monitoring") {
       const todayVisits = state.db.visits.filter(
         (visit) => visit.visitDate === todayKey()
@@ -3579,25 +4044,23 @@ if (page === "Keuangan") {
       `;
 
   // KEUANGAN KAMPUNG
-// Pemasukan dihitung dari pembayaran jimpitan yang sudah diverifikasi.
-const verifiedJimpitanPayments = (state.db.payments || []).filter(payment =>
-  payment.managerConfirmed === true ||
-  String(payment.status || "").toLowerCase().trim() === "terverifikasi"
-);
+  // Pemasukan kas jimpitan bersumber dari pembayaran QR yang
+  // sudah diverifikasi Pengurus, bukan dari data penyerahan uang lama.
+  const verifiedJimpitanPayments = (state.db.payments || []).filter(payment =>
+    payment.managerConfirmed === true ||
+    String(payment.status || "").toLowerCase().trim() === "terverifikasi"
+  );
 
-const income = verifiedJimpitanPayments.reduce(
-  (sum, payment) => sum + Number(payment.amount || 0),
-  0
-);
+  const income = verifiedJimpitanPayments.reduce(
+    (sum, payment) => sum + Number(payment.amount || 0),
+    0
+  );
 
-// Total pengeluaran
-const expense = (state.db.expenses || []).reduce(
-  (sum, item) => sum + Number(item.amount || 0),
-  0
-);
-
-// Saldo kas = pemasukan terverifikasi - pengeluaran
-const balance = income - expense;
+  // Pengeluaran tetap menggunakan data pengeluaran yang tersimpan.
+  const expense = (state.db.expenses || []).reduce(
+    (sum, item) => sum + Number(item.amount || 0),
+    0
+  );
 
   // STATUS PEMBAYARAN
   let paymentStatusHTML = "";
@@ -3889,6 +4352,7 @@ const balance = income - expense;
 
 let qrScanner = null;
 let scanProcessing = false;
+let qrTorchEnabled = false;
 let pendingJimpitan = null;
 
 function setScanMessage(message, type = "info") {
@@ -3905,7 +4369,7 @@ async function startQrScanner() {
     return;
   }
 
-  if (!state.user.wilayah || !WILAYAH.includes(state.user.wilayah)) {
+  if (!getPetugasRT()) {
     setScanMessage(
       "Wilayah tugas akun belum diatur Admin. Scan tidak dapat dilakukan.",
       "error"
@@ -3954,8 +4418,15 @@ async function startQrScanner() {
 
     $("startScan").disabled = true;
     $("stopScan").disabled = false;
+    qrTorchEnabled = false;
+    const torchButton = $("toggleQrTorch");
+    if (torchButton) {
+      torchButton.disabled = false;
+      torchButton.setAttribute("aria-pressed", "false");
+      torchButton.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 2h8l-1 8H9L8 2Z"/><path d="m9 10-2 11h10l-2-11"/><path d="M10 14h4"/></svg>`;
+    }
 
-    setScanMessage("Kamera aktif. Arahkan ke QR rumah.");
+    setScanMessage("Kamera aktif. Arahkan ke QR rumah. Gunakan tombol Flash jika tempat gelap.");
   } catch (error) {
     console.error("Kamera QR gagal:", error);
 
@@ -3963,6 +4434,31 @@ async function startQrScanner() {
       "Kamera tidak dapat diaktifkan. Izinkan akses kamera pada browser.",
       "error"
     );
+  }
+}
+
+async function toggleQrTorch() {
+  if (!qrScanner || !qrScanner.isScanning) return;
+  const button = $("toggleQrTorch");
+  try {
+    const capabilities = typeof qrScanner.getRunningTrackCapabilities === "function"
+      ? qrScanner.getRunningTrackCapabilities()
+      : null;
+    if (!capabilities || !("torch" in capabilities)) {
+      showRukunToast("Flash tidak tersedia", "Perangkat atau browser ini tidak mendukung kontrol senter dari kamera.", "warning");
+      return;
+    }
+    const nextValue = !qrTorchEnabled;
+    await qrScanner.applyVideoConstraints({ advanced: [{ torch: nextValue }] });
+    qrTorchEnabled = nextValue;
+    if (button) {
+      button.setAttribute("aria-pressed", String(nextValue));
+      button.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 2h8l-1 8H9L8 2Z"/><path d="m9 10-2 11h10l-2-11"/><path d="M10 14h4"/></svg>`;
+      button.setAttribute("aria-label", nextValue ? "Matikan flash kamera" : "Nyalakan flash kamera");
+    }
+  } catch (error) {
+    console.warn("Flash kamera tidak dapat diubah:", error);
+    showRukunToast("Flash gagal diaktifkan", "Coba gunakan browser/perangkat yang mendukung flash kamera.", "warning");
   }
 }
 
@@ -3983,6 +4479,13 @@ async function stopQrScanner() {
 
   if ($("startScan")) $("startScan").disabled = false;
   if ($("stopScan")) $("stopScan").disabled = true;
+  if ($("toggleQrTorch")) {
+    $("toggleQrTorch").disabled = true;
+    $("toggleQrTorch").setAttribute("aria-pressed", "false");
+    $("toggleQrTorch").innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 2h8l-1 8H9L8 2Z"/><path d="m9 10-2 11h10l-2-11"/><path d="M10 14h4"/></svg>`;
+    $("toggleQrTorch").setAttribute("aria-label", "Nyalakan flash kamera");
+  }
+  qrTorchEnabled = false;
 
   setScanMessage("Pemindaian dihentikan.");
 }
@@ -4116,7 +4619,7 @@ async function processScannedQr(decodedText) {
     // VALIDASI KHUSUS PETUGAS
     // ==========================================
 
-    if (house.wilayah !== state.user.wilayah) {
+    if (getRTForWilayah(house.wilayah) !== getPetugasRT()) {
       setScanMessage(
         `Ditolak! Rumah ini berada di wilayah ${house.wilayah || "belum ditentukan"}, sedangkan tugas kamu ${state.user.wilayah}.`,
         "error"
@@ -4143,6 +4646,7 @@ async function processScannedQr(decodedText) {
       pendingJimpitan = {
         houseId,
         houseCode: house.code || houseId,
+        houseOwnerName: getHouseOwnerLabel(house),
         wilayah: house.wilayah,
         officerId: state.user.uid,
         officerName: state.user.name,
@@ -4169,8 +4673,9 @@ async function processScannedQr(decodedText) {
           return;
         }
 
+  const scannedHouse = getHouse(data.houseId);
   houseInfo.textContent =
-    `${data.houseCode} - ${data.wilayah}`;
+    `${data.houseOwnerName || getHouseOwnerLabel(scannedHouse || {})} - ${data.wilayah || "-"}`;
 
   $("jimpitanAmount").value = "";
 
@@ -4211,12 +4716,17 @@ async function saveJimpitan() {
   const amountInput = $("jimpitanAmount");
   const saveButton = $("saveJimpitan");
 
-  const amount = Number(amountInput?.value);
+  const rawAmount = String(amountInput?.value ?? "").trim();
+  const amount = rawAmount === "-" ? 0 : Number(rawAmount);
   const note = $("jimpitanNote")?.value.trim() || "";
 
-  if (!Number.isSafeInteger(amount) || amount <= 0) {
+  if (
+    rawAmount === "" ||
+    !Number.isSafeInteger(amount) ||
+    amount < 0
+  ) {
     setScanMessage(
-      "Masukkan nominal jimpitan yang valid.",
+      "Masukkan nominal positif, 0, atau tanda - jika tidak ada jimpitan.",
       "error"
     );
     amountInput?.focus();
@@ -4232,7 +4742,7 @@ async function saveJimpitan() {
   }
 
   // Pastikan QR berasal dari wilayah tugas Petugas
-  if (pendingJimpitan.wilayah !== state.user.wilayah) {
+  if (getRTForWilayah(pendingJimpitan.wilayah) !== getPetugasRT()) {
     setScanMessage(
       "Rumah tersebut bukan wilayah tugas Anda.",
       "error"
@@ -4271,7 +4781,7 @@ async function saveJimpitan() {
       throw new Error("Token QR sudah berubah atau tidak valid. Silakan scan ulang.");
     }
 
-    if (String(house.wilayah || "") !== String(state.user.wilayah || "")) {
+    if (getRTForWilayah(house.wilayah) !== getPetugasRT()) {
       throw new Error("Rumah tersebut bukan wilayah tugas Anda.");
     }
 
@@ -4378,7 +4888,9 @@ async function saveJimpitan() {
     if ($("jimpitanNote")) $("jimpitanNote").value = "";
 
     setScanMessage(
-      `Berhasil! Jimpitan Rp ${amount.toLocaleString("id-ID")} dari rumah ${data.houseCode} berhasil disimpan.`,
+      amount === 0
+        ? `Kunjungan rumah ${data.houseCode} berhasil dicatat tanpa penerimaan jimpitan (Rp 0).`
+        : `Berhasil! Jimpitan Rp ${amount.toLocaleString("id-ID")} dari rumah ${data.houseCode} berhasil disimpan.`,
       "success"
     );
 
@@ -4568,6 +5080,15 @@ async function syncHousesToFirebase() {
   // =========================================================
 
   function openModal(type, id = null) {
+    if (type === "expense" && state.user?.role !== "pengurus") {
+      showRukunToast(
+        "Akses ditolak",
+        "Hanya Pengurus yang dapat menambah atau mengedit pengeluaran.",
+        "warning"
+      );
+      return;
+    }
+
     // Petugas hanya boleh mencatat penyerahan uang setelah scan QR
     // menghasilkan minimal satu kunjungan yang tersimpan.
     if (type === "deposit" && state.user?.role === "petugas") {
@@ -4624,6 +5145,14 @@ async function syncHousesToFirebase() {
             required
             value="${esc(item?.name || "")}"
           >
+        </div>
+
+        <div class="form-field">
+          <label>Jenis kelamin</label>
+          <select class="field-control" name="gender" required>
+            <option value="male" ${(item?.gender || "male") === "male" ? "selected" : ""}>Laki-laki (Bp)</option>
+            <option value="female" ${item?.gender === "female" ? "selected" : ""}>Perempuan (Ibu)</option>
+          </select>
         </div>
 
         <div class="form-field">
@@ -4745,15 +5274,13 @@ async function syncHousesToFirebase() {
 
         <div class="form-field">
           <label>Wilayah tugas</label>
-          <select class="field-control" name="wilayah" required>
-            <option value="">Pilih wilayah tugas</option>
-            ${WILAYAH.map((wilayah) => `
-              <option value="${wilayah}"
-                ${item?.wilayah === wilayah ? "selected" : ""}>
-                ${wilayah}
-              </option>
+          <select class="field-control" name="wilayahTugas" required>
+            <option value="">Pilih RT tugas</option>
+            ${RT_TUGAS.map((rt) => `
+              <option value="${rt}" ${normalizeRT(item?.wilayahTugas || item?.wilayah) === rt ? "selected" : ""}>${rt}${rt === "RT 1" ? " (Kulonan + Tengahan)" : " (Wetanan)"}</option>
             `).join("")}
           </select>
+          <small>RT 1 mencakup Kulonan dan Tengahan. RT 2 mencakup Wetanan.</small>
         </div>
 
         <div class="form-field">
@@ -4828,10 +5355,11 @@ async function syncHousesToFirebase() {
         <div class="form-field">
           <label>Wilayah tugas Pengurus</label>
           <select class="field-control" name="wilayahTugas" required>
-            <option value="" disabled ${!item?.wilayahTugas?.length && !item?.wilayah ? "selected" : ""}>Pilih wilayah tugas</option>
-            <option value="KulonTengah" ${((item?.wilayahTugas || []).includes("Kulonan") && (item?.wilayahTugas || []).includes("Tengahan")) || ["Kulonan", "Tengahan"].includes(item?.wilayah) ? "selected" : ""}>Kulonan & Tengahan</option>
-            <option value="Wetanan" ${(item?.wilayahTugas || []).includes("Wetanan") || item?.wilayah === "Wetanan" ? "selected" : ""}>Wetanan</option>
+            <option value="" disabled ${!(item?.wilayahTugas || item?.wilayah) ? "selected" : ""}>Pilih RT tugas</option>
+            <option value="RT 1" ${normalizeRT(Array.isArray(item?.wilayahTugas) ? item.wilayahTugas[0] : (item?.wilayahTugas || item?.wilayah)) === "RT 1" ? "selected" : ""}>RT 1 (Kulonan + Tengahan)</option>
+            <option value="RT 2" ${normalizeRT(Array.isArray(item?.wilayahTugas) ? item.wilayahTugas[0] : (item?.wilayahTugas || item?.wilayah)) === "RT 2" ? "selected" : ""}>RT 2 (Wetanan)</option>
           </select>
+          <small>Pengurus RT 1 menangani Kulonan dan Tengahan. Pengurus RT 2 menangani Wetanan.</small>
         </div>
 
         <div class="form-field">
@@ -4889,7 +5417,7 @@ async function syncHousesToFirebase() {
 
     // FORM PENGELUARAN
     else if (type === "expense") {
-      title = "Tambah Pengeluaran";
+      title = edit ? "Edit Pengeluaran" : "Tambah Pengeluaran";
 
       fields = `
         <div class="form-field">
@@ -4899,6 +5427,7 @@ async function syncHousesToFirebase() {
             name="description"
             maxlength="200"
             required
+            value="${esc(item?.description || "")}"
           >
         </div>
 
@@ -4911,6 +5440,7 @@ async function syncHousesToFirebase() {
             min="1"
             step="1"
             required
+            value="${Number(item?.amount || 0)}"
           >
         </div>
       `;
@@ -5211,12 +5741,15 @@ function openReportFormatModal(destination) {
 
     values.active = values.active === "true";
     if (type === "pengurus") {
-      values.wilayahTugas = values.wilayahTugas === "KulonTengah"
-        ? ["Kulonan", "Tengahan"]
-        : values.wilayahTugas === "Wetanan"
-          ? ["Wetanan"]
-          : [];
+      const assignedRT = normalizeRT(values.wilayahTugas);
+      values.wilayahTugas = assignedRT ? [assignedRT] : [];
       delete values.wilayah;
+    }
+
+    if (type === "officer") {
+      const assignedRT = normalizeRT(values.wilayahTugas);
+      values.wilayahTugas = assignedRT;
+      values.wilayah = assignedRT; // kompatibilitas dengan pembacaan profil lama
     }
 
     const collection = ({
@@ -5234,8 +5767,9 @@ function openReportFormatModal(destination) {
     // VALIDASI WARGA
     if (type === "resident") {
       values.name = values.name.trim();
-      values.phone = values.phone.trim();
+      values.phone = (values.phone || "").trim();
       values.houseId = values.houseId || "";
+      values.gender = values.gender === "female" ? "female" : "male";
 
       if (!values.name) {
         return alert("Nama warga wajib diisi.");
@@ -5278,8 +5812,8 @@ function openReportFormatModal(destination) {
         return alert("Nama dan email petugas wajib diisi.");
       }
 
-      if (!WILAYAH.includes(values.wilayah)) {
-        return alert("Pilih wilayah tugas yang valid.");
+      if (!RT_TUGAS.includes(normalizeRT(values.wilayahTugas))) {
+        return alert("Pilih RT tugas yang valid.");
       }
 
       const emailExists = state.db.officers.some(
@@ -5557,9 +6091,8 @@ function openReportFormatModal(destination) {
         return alert("Jumlah uang tidak valid.");
       }
 
-      values.createdAt = new Date().toISOString();
-
       if (type === "deposit") {
+        values.createdAt = new Date().toISOString();
         values.id = nextId("S", state.db.deposits);
         values.officerId = state.user.id || "";
         values.officerName = state.user.name;
@@ -5567,21 +6100,54 @@ function openReportFormatModal(destination) {
         values.officerConfirmed = values.officerConfirmed === "true";
         values.managerConfirmed = false;
         values.status = "Menunggu verifikasi";
+        state.db[collection].push(values);
       } else {
-        values.id = nextId("E", state.db.expenses);
-        values.description = values.description.trim();
+        if (state.user?.role !== "pengurus") {
+          return showRukunToast(
+            "Akses ditolak",
+            "Hanya Pengurus yang dapat mengubah data pengeluaran.",
+            "warning"
+          );
+        }
 
+        values.description = (values.description || "").trim();
         if (!values.description) {
           return alert("Keterangan pengeluaran wajib diisi.");
         }
+
+        if (id) {
+          const expenseIndex = state.db.expenses.findIndex(
+            item => String(item.id) === String(id)
+          );
+          if (expenseIndex < 0) {
+            return alert("Data pengeluaran tidak ditemukan.");
+          }
+
+          state.db.expenses[expenseIndex] = {
+            ...state.db.expenses[expenseIndex],
+            ...values,
+            updatedAt: new Date().toISOString()
+          };
+        } else {
+          values.id = nextId("E", state.db.expenses);
+          values.createdAt = new Date().toISOString();
+          state.db.expenses.push(values);
+        }
       }
 
-      state.db[collection].push(values);
+      if (type === "expense") {
+        const savedExpense = state.db.expenses.find(
+          item => String(item.id) === String(id || values.id)
+        );
+        if (!savedExpense) {
+          throw new Error("Data pengeluaran tidak ditemukan setelah disimpan.");
+        }
+        await set(ref(database, `expenses/${savedExpense.id}`), savedExpense);
+      }
 
       saveCollection(collection);
       closeModal();
       renderPage(state.page);
-
       return;
     }
 
@@ -5708,11 +6274,21 @@ function openReportFormatModal(destination) {
       }
 
       // DATA LAINNYA
+      if (type === "expense" && state.user?.role !== "pengurus") {
+        showRukunToast(
+          "Akses ditolak",
+          "Hanya Pengurus yang dapat menghapus pengeluaran.",
+          "warning"
+        );
+        return;
+      }
+
       const collection = ({
         resident: "residents",
         house: "houses",
         officer: "officers",
-        pengurus: "pengurus"
+        pengurus: "pengurus",
+        expense: "expenses"
       })[type];
 
       if (!collection) return;
@@ -5753,6 +6329,7 @@ function openReportFormatModal(destination) {
         type === "resident" ? "warga" :
         type === "house" ? "rumah" :
         type === "officer" ? "petugas" :
+        type === "expense" ? "pengeluaran" :
         "pengurus";
 
       const confirmed = await showRukunConfirm(
@@ -5774,6 +6351,13 @@ function openReportFormatModal(destination) {
           await remove(ref(database, `users/${id}`));
         } else {
           await remove(ref(database, `${collection}/${id}`));
+        }
+
+        if (type === "expense") {
+          state.db.expenses = (state.db.expenses || []).filter(
+            item => String(item.id) !== String(id)
+          );
+          saveCollection("expenses");
         }
 
         await loadFirebaseData();
@@ -5806,25 +6390,28 @@ function openReportFormatModal(destination) {
     const q = String(query || "").trim().toLowerCase();
 
     if (type === "resident") {
-      const items = state.db.residents.filter((resident) => {
-        return [
-          resident.id,
-          resident.name,
-          resident.phone,
-          getHouse(resident.houseId)?.code
-        ].some((value) =>
-          String(value || "").toLowerCase().includes(q)
-        );
-      });
-
-      const target = $("residentTable");
-
-      if (target) {
-        target.innerHTML = table(
-          ["ID Warga", "Nama Kepala Keluarga", "No. Telepon", "Rumah", "Aksi"],
-          residentRows(items)
-        );
+      let baseItems = [...(state.db.residents || [])];
+      const readOnly = state.user?.role !== "admin";
+      if (state.user?.role === "pengurus") {
+        const allowed = new Set((state.db.houses || [])
+          .filter(house => getPengurusWilayahTugas().includes(getRTForWilayah(house.wilayah)))
+          .map(house => String(house.id)));
+        baseItems = baseItems.filter(resident => allowed.has(String(resident.houseId)));
+      } else if (state.user?.role === "petugas") {
+        const allowed = new Set((state.db.houses || [])
+          .filter(house => getRTForWilayah(house.wilayah) === getPetugasRT())
+          .map(house => String(house.id)));
+        baseItems = baseItems.filter(resident => allowed.has(String(resident.houseId)));
       }
+      const items = baseItems.filter(resident => [
+        resident.id, resident.name, resident.phone, getHouse(resident.houseId)?.code
+      ].some(value => String(value || "").toLowerCase().includes(q)));
+      const target = $("residentTable");
+      if (target) target.innerHTML = table(
+        ["ID Warga", "Nama Warga", "Jenis Kelamin", "No. Telepon", "Rumah", "Aksi"],
+        residentRows(items, readOnly),
+        "Tidak ditemukan data warga."
+      );
     }
 
   else if (type === "house") {
@@ -5856,6 +6443,7 @@ function openReportFormatModal(destination) {
       officer.name,
       officer.email,
       officer.phone,
+      officer.wilayahTugas,
       officer.wilayah
     ].some(value =>
       String(value || "").toLowerCase().includes(q)
@@ -5908,7 +6496,7 @@ function printQr(houseIds) {
         </strong>
 
         <div class="owner-name">
-          ${esc(house.head || "-")}
+          ${esc(getHouseOwnerLabel(house))}
         </div>
 
         ${
@@ -5932,7 +6520,7 @@ function printQr(houseIds) {
         </div>
 
         <div class="house-region">
-          Wilayah: ${esc(house.wilayah || "Belum ditentukan")}
+          Wilayah: ${esc(normalizeRT(house.wilayah) || "Belum ditentukan")}
         </div>
 
         <p class="qr-caption">
@@ -6169,18 +6757,18 @@ function printQr(houseIds) {
   printWindow.document.close();
 }
   
-// Kirim otomatis seluruh rincian jimpitan Petugas pada hari berjalan.
-async function submitDailyJimpitan() {
+// Kirim seluruh rincian jimpitan Petugas untuk tanggal scan yang dipilih.
+async function submitDailyJimpitan(dateKey = todayKey()) {
   if (state.user?.role !== "petugas") {
     showRukunToast("Akses ditolak", "Fitur ini hanya untuk Petugas.", "warning");
     return;
   }
 
   const officerId = String(state.user.uid || state.user.id || "");
-  const today = todayKey();
+  const targetDate = String(dateKey || todayKey());
   const payments = (state.db.payments || []).filter(payment =>
     String(payment.officerId || "") === officerId &&
-    String(payment.paymentDate || payment.createdAt?.slice(0, 10) || "") === today &&
+    String(payment.paymentDate || payment.createdAt?.slice(0, 10) || "Tanggal tidak diketahui") === targetDate &&
     payment.officerSubmitted !== true &&
     payment.managerConfirmed !== true
   );
@@ -6192,8 +6780,8 @@ async function submitDailyJimpitan() {
 
   const total = payments.reduce((sum, payment) => sum + Number(payment.amount || 0), 0);
   const confirmed = await showRukunConfirm(
-    "Setorkan Jimpitan Hari Ini",
-    `Kirim ${payments.length} rincian kunjungan dengan total ${rupiah(total)} kepada Pengurus?`,
+    "Setorkan Jimpitan",
+    `Kirim ${payments.length} rincian kunjungan tanggal ${targetDate} dengan total ${rupiah(total)} kepada Pengurus?`,
     "Ya, Setorkan"
   );
   if (!confirmed) return;
@@ -6213,8 +6801,9 @@ async function submitDailyJimpitan() {
         : payment
     );
     saveCollection("payments");
+    await loadFirebaseData();
     renderPage("Setoran");
-    showRukunToast("Berhasil disetorkan", `Total ${rupiah(total)} dari ${payments.length} kunjungan telah dikirim kepada Pengurus.`, "success");
+    showRukunToast("Berhasil disetorkan", `Total ${rupiah(total)} dari ${payments.length} kunjungan tanggal ${targetDate} telah dikirim kepada Pengurus.`, "success");
   } catch (error) {
     console.error("Gagal mengirim setoran harian:", error);
     showRukunToast("Gagal menyetorkan", error.message || "Periksa koneksi dan aturan Firebase.", "error");
@@ -6269,6 +6858,14 @@ async function deleteOwnDeposit(depositId) {
 }
 
 // =========================================================
+// Filter tanggal riwayat monitoring kunjungan
+document.addEventListener("change", event => {
+  if (event.target?.id === "monitoring-history-date") {
+    monitoringHistoryDate = event.target.value || todayKey();
+    renderPage("Monitoring Kunjungan");
+  }
+});
+
 // EVENT LISTENER
 // =========================================================
 document.addEventListener("click", async (event) => {
@@ -6360,6 +6957,13 @@ if (event.target.id === "infoTagihanPanel") {
   return;
 }
 
+// INFORMASI PEMBAYARAN WARGA
+const residentInfoButton = event.target.closest("[data-resident-info]");
+if (residentInfoButton) {
+  openResidentInfoModal(residentInfoButton.dataset.residentInfo);
+  return;
+}
+
 // EKSPOR EXCEL
 const exportButton = event.target.closest("[data-export-page]");
 
@@ -6382,6 +6986,12 @@ if (exportButton) {
 
   if (stopScanButton) {
     stopQrScanner();
+    return;
+  }
+
+  const torchButton = event.target.closest("#toggleQrTorch");
+  if (torchButton) {
+    await toggleQrTorch();
     return;
   }
 
@@ -6519,6 +7129,7 @@ if (exportButton) {
   const editButton = event.target.closest("[data-edit]");
 
   if (editButton) {
+    if (editButton.dataset.edit === "resident" && state.user?.role !== "admin") return;
     openModal(
       editButton.dataset.edit,
       editButton.dataset.id
@@ -6532,6 +7143,7 @@ if (exportButton) {
   const deleteButton = event.target.closest("[data-delete]");
 
   if (deleteButton) {
+    if (deleteButton.dataset.delete === "resident" && state.user?.role !== "admin") return;
     deleteRecord(
       deleteButton.dataset.delete,
       deleteButton.dataset.id
@@ -6567,7 +7179,7 @@ if (exportButton) {
   // =======================================================
   const submitDailyDepositButton = event.target.closest("[data-submit-daily-deposit]");
   if (submitDailyDepositButton) {
-    await submitDailyJimpitan();
+    await submitDailyJimpitan(submitDailyDepositButton.dataset.submitDailyDeposit);
     return;
   }
 
@@ -6650,7 +7262,7 @@ if (confirmDayButton) {
 
     return (
       paymentDate === dateKey &&
-      getPengurusWilayahTugas().includes(normalizeWilayah(payment.wilayah)) &&
+      getPengurusWilayahTugas().includes(normalizeRT(payment.wilayah)) &&
       isPendingManagerVerification(payment)
     );
   });
@@ -6766,6 +7378,18 @@ document.addEventListener("submit", async (event) => {
 // =========================================================
 // PENCARIAN
 // =========================================================
+document.addEventListener("change", (event) => {
+  if (event.target.id === "jimpitanHistoryDate") {
+    selectedJimpitanHistoryDate = event.target.value || "";
+    renderPage("Riwayat Jimpitan");
+  }
+
+  if (event.target.id === "verificationHistoryDate") {
+    selectedVerificationHistoryDate = event.target.value || "";
+    renderPage("Riwayat Verifikasi");
+  }
+});
+
 document.addEventListener("input", (event) => {
 
   if (event.target.id === "residentSearch") {
@@ -7298,10 +7922,14 @@ async function loadUserProfile(firebaseUser) {
   role,
   roleName: ROLE_INFO[role].name,
   houseId: profile.houseId || "",
-  wilayah: profile.wilayah || "",
-  wilayahTugas: Array.isArray(profile.wilayahTugas)
-    ? profile.wilayahTugas
-    : (profile.wilayah ? [profile.wilayah] : [])
+  wilayah: normalizeRT(
+    Array.isArray(profile.wilayahTugas) && profile.wilayahTugas.length
+      ? profile.wilayahTugas[0]
+      : (profile.wilayahTugas || profile.wilayah)
+  ),
+  wilayahTugas: Array.isArray(profile.wilayahTugas) && profile.wilayahTugas.length
+    ? profile.wilayahTugas.map(normalizeRT).filter(Boolean)
+    : (profile.wilayahTugas || profile.wilayah ? [normalizeRT(profile.wilayahTugas || profile.wilayah)].filter(Boolean) : [])
 };
 }
 
